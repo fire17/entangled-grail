@@ -1,0 +1,124 @@
+// Studio: the first thing a visitor sees under the orb. Phones (<=640 px): a bottom sheet with a grabber; on first sight it
+// shows its peek row (the Mood chips). Desktop: a floating card at the bottom centre with the same row. DOM only: never the
+// canvas or the render path, no timers, no network. Nothing is applied until a chip is pressed.
+//   installStudio(LHG, { panel }) → publishes LHG.studio = { toggle, open, close, isOpen } and #lhg-studio (the Controls button in
+//   phone.js drives it), writes --lhg-sheet on :root (phones: the sheet's visible height; desktop: 0px).
+// Moods: multi-select chips. A press applies compose(active moods) from src/moods.js (the numbers live there, not here)
+// through LHG.set with a ~1.2 s glide (LHG.set rather than applyScene, so the shareable URL and the Time Dilation bar stay
+// in step); time.speed is set at once (it is a rate, and the bar then shows the exact value). Releasing every chip glides
+// back to the values in force before the first press. Paths that do not act on this page (LHG.applicable) are skipped.
+// "Advanced" opens the full control panel (data-keep, so the touch shell does not close it on sight).
+// © Bjørn Staal, "Entangled" (fxhash VERTEX 2024) — this file is part of a study derived from it, see NOTICE.md
+import { ensureUi } from './ui.js';
+import { MOODS, compose } from './moods.js';
+
+const CHIPS = ['calm', 'joy', 'wild', 'dream'];
+const GLIDE = 72;   // frames (~1.2 s at 60 fps)
+
+const CSS = `
+#lhg-studio{position:fixed;z-index:10000;box-sizing:border-box;font:17px/1.3 var(--lhg-font);color:var(--lhg-fg);
+ background:var(--lhg-bg);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);
+ border:1px solid var(--lhg-line);box-shadow:0 10px 40px rgba(0,0,0,.4);user-select:none;-webkit-user-select:none}
+#lhg-studio .grab{display:none}
+#lhg-studio .ttl{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--lhg-fg-faint);margin:0 2px 8px}
+#lhg-studio .row{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px}
+#lhg-studio .row::-webkit-scrollbar{display:none}
+#lhg-studio .chip{flex:none;height:44px;padding:0 18px;border-radius:22px;border:1px solid var(--lhg-line);background:rgba(255,255,255,.06);
+ color:var(--lhg-fg);font:500 17px/1 var(--lhg-font);cursor:pointer;-webkit-tap-highlight-color:transparent;
+ transition:background-color .18s,border-color .18s,color .18s,transform .28s cubic-bezier(.34,1.56,.64,1)}
+#lhg-studio .chip:hover{background:rgba(255,255,255,.12)}
+#lhg-studio .chip[aria-pressed=true]{background:var(--lhg-accent);border-color:var(--lhg-accent);color:#1a1408;transform:scale(1.04)}
+#lhg-studio .chip:active{transform:scale(.96)}
+#lhg-studio .chip:focus{outline:none}#lhg-studio .chip:focus-visible,#lhg-studio .adv:focus-visible,#lhg-studio .grab:focus-visible{box-shadow:0 0 0 2px var(--lhg-accent)}
+#lhg-studio .adv{flex:none;height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--lhg-line);background:none;color:var(--lhg-fg-dim);
+ font:15px/1 var(--lhg-font);cursor:pointer;-webkit-tap-highlight-color:transparent}
+#lhg-studio .adv:hover{color:var(--lhg-fg);background:rgba(255,255,255,.08)}
+#lhg-studio .more{display:none}
+@media (min-width:641px){
+ #lhg-studio{left:50%;transform:translateX(-50%);bottom:calc(max(var(--lhg-dock, 0px), 56px) + 12px);width:min(560px,calc(100vw - 32px));
+  border-radius:20px;padding:12px 14px 14px}
+ #lhg-studio.closed{display:none}
+ #lhg-studio .row .adv{margin-left:auto}}
+@media (max-width:640px){
+ #lhg-studio{left:0;right:0;bottom:0;border-radius:20px 20px 0 0;border-width:1px 0 0;padding:0 16px calc(12px + env(safe-area-inset-bottom, 0px))}
+ #lhg-studio .grab{display:block;width:100%;height:28px;margin:0;padding:0;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:none}
+ #lhg-studio .grab::before{content:"";display:block;margin:10px auto 0;width:36px;height:5px;border-radius:3px;background:var(--lhg-fg-faint)}
+ #lhg-studio .row .adv{display:none}
+ #lhg-studio.full .more{display:flex;gap:8px;align-items:center;margin-top:12px}
+ #lhg-studio .more .hint{font-size:13px;color:var(--lhg-fg-faint)}
+ #lhg-toggle{display:none!important}}   /* phones: the sheet's grabber is the way in; the old button would sit on top of it */
+@media (prefers-reduced-motion:reduce){#lhg-studio .chip{transition:none}#lhg-studio .chip[aria-pressed=true],#lhg-studio .chip:active{transform:none}}
+`;
+
+/** call once after window.LHG exists (after installUrlState and installDilation); opts.panel = async () => installs the
+ *  page's control panel (each page has its own panel.js) */
+export function installStudio(LHG, opts = {}) {
+	if (!LHG || document.getElementById('lhg-studio')) return;
+	ensureUi();
+	const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+	const box = document.createElement('div'); box.id = 'lhg-studio'; box.setAttribute('role', 'region'); box.setAttribute('aria-label', 'Studio');
+	const chips = CHIPS.filter(k => MOODS[k]).map(k => `<button type="button" class="chip" data-mood="${k}" aria-pressed="false">${MOODS[k].label}</button>`).join('');
+	box.innerHTML = '<button type="button" class="grab" aria-label="More" aria-expanded="false"></button><div class="ttl">Mood</div>' +
+		`<div class="row">${chips}<button type="button" class="adv">Advanced</button></div>` +
+		'<div class="more"><button type="button" class="adv">Advanced controls</button><span class="hint">Moods mix: press more than one</span></div>';
+	box.addEventListener('mousemove', e => e.stopPropagation());   // the original piece's controller cancels window mousemoves
+	document.body.appendChild(box);
+	const grab = box.querySelector('.grab'), phone = matchMedia('(max-width:640px)');
+
+	// ---- open / close: phones peek <-> full (the peek row always shows); desktop card shown <-> hidden
+	let full = false, cardOpen = true;
+	const isOpen = () => (phone.matches ? full : cardOpen);
+	const render = () => {
+		box.classList.toggle('full', full); box.classList.toggle('closed', !cardOpen);
+		grab.setAttribute('aria-expanded', String(full)); grab.setAttribute('aria-label', full ? 'Less' : 'More');
+	};
+	const panel = () => document.getElementById('lhg-panel');
+	const open = () => { if (phone.matches) full = true; else { cardOpen = true; const p = panel(); if (p) p.classList.add('hidden'); } render(); };
+	const close = () => { if (phone.matches) full = false; else cardOpen = false; render(); };
+	const toggle = () => (isOpen() ? close() : open());
+	grab.addEventListener('click', toggle);
+
+	// ---- --lhg-sheet: the sheet's visible height on phones, 0px on desktop; written only on a change (ResizeObserver)
+	let sheetPx = '';
+	const publish = () => { const v = phone.matches ? Math.ceil(box.offsetHeight) + 'px' : '0px'; if (v !== sheetPx) { sheetPx = v; document.documentElement.style.setProperty('--lhg-sheet', v); } };
+	publish();
+	if (typeof ResizeObserver === 'function') new ResizeObserver(publish).observe(box);
+	if (phone.addEventListener) phone.addEventListener('change', () => { publish(); render(); });
+
+	// ---- Advanced: the full control panel, kept open (data-keep); on desktop the card makes room for it
+	const advanced = async () => {
+		if (!panel() && opts.panel) { try { await opts.panel(); } catch (e) { console.warn('Studio: panel', e); } }   // each page passes its own panel loader
+		const p = panel(); if (!p) return;
+		p.dataset.keep = '1'; p.classList.remove('hidden');
+		if (!phone.matches) { cardOpen = false; render(); }
+	};
+	for (const b of box.querySelectorAll('.adv')) b.addEventListener('click', advanced);
+
+	// ---- moods
+	const active = new Set();
+	let neutral = null;   // the values in force before the first press (re-taken whenever no mood is active)
+	const paths = () => { const s = new Set(); for (const k of CHIPS) for (const x of [...(MOODS[k]?.deltas || []), ...(MOODS[k]?.pair || [])]) s.add(x.path); return [...s]; };
+	const usable = p => { try { const a = LHG.applicable ? LHG.applicable(p) : { active: true }; const v = LHG.get(p); return a.active !== false && v !== undefined && v !== null; } catch (e) { return false; } };
+	function apply() {
+		if (!neutral) { neutral = {}; for (const p of paths()) if (usable(p)) neutral[p] = LHG.get(p); }
+		let pair = false; try { pair = Number(LHG.get('pair.enabled')) === 1; } catch (e) {}
+		const out = active.size ? compose({ neutral, moods: [...active], pair }) : {};
+		for (const p of Object.keys(neutral)) {
+			if (!usable(p)) continue;
+			const v = p in out ? out[p] : neutral[p];
+			if (String(v) === String(LHG.get(p))) continue;
+			LHG.set(p, v, { duration: p === 'time.speed' ? 0 : GLIDE });
+		}
+		if (!active.size) neutral = null;
+	}
+	for (const c of box.querySelectorAll('.chip')) c.addEventListener('click', () => {
+		const k = c.dataset.mood, on = !active.has(k);
+		if (on) active.add(k); else active.delete(k);
+		c.setAttribute('aria-pressed', String(on));
+		apply();
+	});
+
+	render();
+	LHG.studio = { toggle, open, close, isOpen, moods: () => [...active] };
+	return LHG.studio;
+}
