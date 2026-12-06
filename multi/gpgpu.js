@@ -77,7 +77,17 @@ export class GPUComputationRenderer {
 				const variable = this.variables[i];
 				// EFF: a frozen variable holds the same texels in BOTH ping-pong targets, so whichever index readers bind, they read the
 				// value its pass would have written again. Skipping the pass is then bit-identical.
-				if (variable.frozenAfter >= 0 && this.computeCount >= variable.frozenAfter) continue;
+				if (variable.frozenAfter >= 0 && this.computeCount >= variable.frozenAfter) {
+					// EFF2a: once frozen, free what nobody can read any more. A variable marked `freeAll` (read only by other frozen
+					// variables) gives back both targets; otherwise both ping-pong slots point at the SAME target (both held identical
+					// texels, so readers bind the same bits whichever index they ask for) and the second target is disposed.
+					if (!variable.released) {
+						variable.released = true;
+						if (variable.freeAll) { variable.renderTargets.forEach(rt => rt.dispose()); variable.renderTargets = [null, null]; }
+						else { const keep = variable.renderTargets[0]; variable.renderTargets[1].dispose(); variable.renderTargets = [keep, keep]; }
+					}
+					continue;
+				}
 				if (null !== variable.dependencies) {
 					const uniforms = variable.material.uniforms;
 					for (let d = 0, dl = variable.dependencies.length; d < dl; d++) {

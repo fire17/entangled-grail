@@ -60,6 +60,7 @@ window.matchMedia('only screen and (max-width: 1024px)').matches;
 const nowMs = () => new Date().getTime();                 // jt
 const secondsSinceMidnight = () => (nowMs() - midnight) / 1e3; // Yt
 const isPreview = () => fx.isPreview || isHeadless;       // Kt
+const DIAG_DEPTH = new URLSearchParams(location.search).get('diag') === '1'; // EFF2e diagnostic (off by default)
 
 /** the whole mutable state of the piece (original: ~60 module-level lets) */
 const S = {
@@ -152,7 +153,11 @@ function boot() { // Bt
 		camera = new THREE.OrthographicCamera(0, S.canvasW, 0, S.canvasH, -1e4, 1e4);
 		camera.position.z = 2.5;
 		scene = new THREE.Scene(); scene.add(camera);
-		renderer = new THREE.WebGLRenderer({ antialias: true, depthBuffer: true, alpha: S.bgAlpha < 1 });
+		// EFF2b: the canvas (default framebuffer) only ever receives ONE full-screen composite quad (or the debug grid, key D):
+		// no geometry edges inside the viewport for MSAA to smooth, and nothing drawn into it uses depth or stencil. So no MSAA,
+		// no depth, no stencil buffer (~90 MiB at 1170×2532). `depthBuffer` was never a WebGLRenderer option (three ignores it).
+		// The density target (render.js, comp.target) keeps its depth buffer: the points DO use depth test there.
+		renderer = new THREE.WebGLRenderer({ antialias: false, depth: false, stencil: false, alpha: S.bgAlpha < 1 });
 		renderer.setPixelRatio(S.pixelRatio);
 		renderer.setSize(0, 0);
 		if (S.halfCss) { renderer.domElement.style.width = S.canvasW / 2 + 'px'; renderer.domElement.style.height = S.canvasH / 2 + 'px'; }
@@ -408,6 +413,17 @@ function update() { // Zt — one simulation + render frame
 		const prev = renderer.getRenderTarget();
 		renderer.setRenderTarget(comp.target);
 		renderer.render(scene, camera);                       // particles + line web → density buffer
+		// EFF2e: the density target's depth is only used DURING this draw (points depth-test against each other); three clears it
+		// at the start of the next render into this target (autoClear) and it is never sampled. Tell the GPU it may drop it now, so a
+		// tile-based (mobile) GPU does not write ~8 MB of depth back to memory every frame. Colour is untouched. WebGL2 only.
+		// comp.target: depthBuffer true, stencilBuffer false (three r157 default) → a DEPTH_COMPONENT renderbuffer on DEPTH_ATTACHMENT
+		// (three uses DEPTH_STENCIL_ATTACHMENT only when stencilBuffer is set). Diagnostic only (?diag=1): records the bound
+		// framebuffer's attachment types once → window.__effDepthCheck; the default path never queries it.
+		{ const gl = renderer.getContext();
+			if (DIAG_DEPTH && window.__effDepthCheck === undefined) { try { const t = gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE);
+				const ds = gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE);
+				window.__effDepthCheck = { depthAttachmentType: t, depthStencilAttachmentType: ds, RENDERBUFFER: gl.RENDERBUFFER, NONE: gl.NONE, invalidateSupported: !!gl.invalidateFramebuffer }; } catch (e) { window.__effDepthCheck = { error: String(e) }; } }
+			if (gl.invalidateFramebuffer) gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]); }
 		const cu = comp.mesh.material.uniforms;
 		cu.map.value = comp.target.texture; cu.time.value = S.compositeTime; cu.width.value = S.canvasW; cu.height.value = S.canvasH;
 		cu.noiseStrength.value = S.overrides.grain !== undefined ? S.overrides.grain : S.saveShot ? .6 : .8; // LHG hook

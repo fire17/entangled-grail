@@ -12,7 +12,12 @@ const THREE = window.THREE;
 /** 1.5M point sprites reading the sim textures by gl_VertexID */
 export function createPoints(simW, simH, numParticles) {
 	const geo = new THREE.BufferGeometry();
-	geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(numParticles * 3), 3)); // EFF: same zeros, no 4.5M-element JS array
+	// EFF2c: points.vert positions everything by gl_VertexID and never reads `position`; three only needs the attribute for the
+	// draw count and for frustum culling. 1 byte per vertex (1.5 MB) instead of vec3 float32 (18 MB VBO). The culling sphere is set
+	// to exactly what three computed from the all-zero vec3 data (centre 0, radius 0), so culling decides the same as before.
+	geo.setAttribute('position', new THREE.BufferAttribute(new Uint8Array(numParticles), 1));
+	geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 0);
+	geo.boundingBox = new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, 0));
 	const tex = new THREE.Texture();
 	const uniforms = THREE.UniformsUtils.merge([THREE.ShaderLib.phong.uniforms,
 		{ offset: new THREE.Vector3() }, { sphereRadius: { value: 200 } }, { diffuse: { value: new THREE.Color(16777215) } },
@@ -24,7 +29,12 @@ export function createPoints(simW, simH, numParticles) {
 	// EFF: drop the dead fetches. vAcc/vVel are written but never read by the fragment shader; posTex was fetched twice for the
 	// same uv. One posTex fetch feeds both vPosTarget and vPos (same texel, same bits). Each anchor must match once.
 	for (const [a, b] of [['vPosTarget = texture2D(posTex, uv);\nvPos = texture2D(posTex, uv).xyz;', 'vPosTarget = texture2D(posTex, uv);\nvPos = vPosTarget.xyz;'],
-		['vAcc = texture2D(accTex, uv).xyz;', 'vAcc = vec3(0.0);'], ['vVel = texture2D(velTex, uv).xyz;', 'vVel = vec3(0.0);']]) {
+		['vAcc = texture2D(accTex, uv).xyz;', 'vAcc = vec3(0.0);'], ['vVel = texture2D(velTex, uv).xyz;', 'vVel = vec3(0.0);'],
+		// EFF2d: a point whose final color.a is <= 0 is discarded for EVERY fragment by the fragment shader (points.fog.inc:
+		// `if (a <= 0.0 || color.a <= .0) discard;`, color.a is a flat varying → same value in all its fragments). So it writes no
+		// colour and no depth today. Put it outside the clip volume (w = 1, x = 2: outside [-1,1]) so it is not rasterised at all.
+		// This is the last statement of main(); the test is the same float the fragment shader compares.
+		['color.a *= h < alpha ? 1.0 : 0.0;\n}', 'color.a *= h < alpha ? 1.0 : 0.0;\nif (color.a <= .0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; }\n}']]) {
 		if (vert.split(a).length !== 2) throw new Error('points.vert eff anchor: ' + a.slice(0, 40)); vert = vert.replace(a, b); }
 	let frag = THREE.ShaderLib.points.fragmentShader;
 	frag = frag.replace('#include <common>', glsl('render/points.common.inc', { CNOISE: lib.CNOISE, HASH12: lib.HASH12 }));

@@ -171,6 +171,9 @@ export function createParticleSim(renderer, features, L, motionParams, s) {
 	// update, so the hash init runs on computes 1 and 2 (filling BOTH ping-pong targets with the same hash). From compute 3 on, every
 	// pass rewrites identical bits. Freezing after 4 computes (margin) leaves texturePolarPos bit-identical: 3 of 9 passes saved.
 	for (const pv of [v.polarAcc, v.polarVel, v.polarPos]) pv.frozenAfter = 4;
+	// EFF2a: polarAcc / polarVel are read only by the polar passes themselves (frozen), so their 4 targets are freed; polarPos keeps
+	// one target (read by positionTarget every frame). Nothing re-creates or re-initialises the polar sim (see eff1a).
+	v.polarAcc.freeAll = true; v.polarVel.freeAll = true;
 	const err = g.init();
 	if (null !== err) console.error(err);
 	return { gpu: g, vars: v };
