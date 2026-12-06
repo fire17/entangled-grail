@@ -146,9 +146,9 @@ export function installStudio(LHG, opts = {}) {
 	function apply() {
 		if (!neutral) { neutral = {}; for (const p of paths()) if (usable(p)) neutral[p] = LHG.get(p); }
 		let pair = false; try { pair = Number(LHG.get('pair.enabled')) === 1; } catch (e) {}
-		// a swatch replaces the base colours (those usable here); layers and moods then compose on top of that base, so a
-		// mood's colour pull blends from the swatch. The swatch's own colours are kept where compose leaves them unchanged.
-		const sw = colour ? Object.fromEntries(Object.entries(SWATCHES[colour].set).filter(([p]) => p in neutral)) : {};
+		// a swatch replaces the base colours (those usable here) while no mood is on; a mood OWNS the colour while it is on
+		// (its hue pull starts from the page's own colours), and the swatch returns when the last mood is released
+		const sw = colour && !active.size ? Object.fromEntries(Object.entries(SWATCHES[colour].set).filter(([p]) => p in neutral)) : {};
 		const base = { ...neutral, ...sw };
 		const out = active.size || anyLayer() ? { ...sw, ...compose({ neutral: base, layers, moods: [...active], pair }) } : {};
 		for (const p of Object.keys(neutral)) {
@@ -184,8 +184,9 @@ export function installStudio(LHG, opts = {}) {
 		c.setAttribute('aria-pressed', String(on));
 		apply();
 		if (game) game.onChange(active);
+		if (colourRow) colourRow.render();
 	});
-	let game = null;
+	let game = null, colourRow = null;
 
 	render();
 	// Layer row (src/studioLayers.js): records choices here; apply() composes them with the moods
@@ -198,12 +199,12 @@ export function installStudio(LHG, opts = {}) {
 	// game layer (src/studioGame.js): pair names, the found counter, Surprise, Share
 	const setMoods = ids => { active.clear(); for (const id of ids) if (CHIPS.includes(id)) active.add(id);
 		for (const c of box.querySelectorAll('.chip[data-mood]')) c.setAttribute('aria-pressed', String(active.has(c.dataset.mood)));
-		why.textContent = ''; apply(); if (game) game.onChange(active); };
+		why.textContent = ''; apply(); if (game) game.onChange(active); if (colourRow) colourRow.render(); };
 	const canUse = id => moodPaths(id).some(usable);
 	try { game = installGame(box, { ids: () => CHIPS.filter(k => MOODS[k]), moods: () => [...active], setMoods, canUse }); } catch (e) { console.warn('Studio: game', e); }
-	// Colour row (src/studioColour.js): records the swatch here; apply() makes it the base the moods blend from
+	// Colour row (src/studioColour.js): records the swatch here; apply() uses it while no mood is on (the row dims otherwise)
 	const setColour = id => { colour = id && SWATCHES[id] ? id : null; apply(); };
-	try { installColour(box, { colour: () => colour, setColour }); } catch (e) { console.warn('Studio: colour', e); }
+	try { colourRow = installColour(box, { colour: () => colour, setColour, moodsOn: () => active.size > 0 }); } catch (e) { console.warn('Studio: colour', e); }
 	LHG.studio = { toggle, open, close, isOpen, moods: () => [...active], layers: () => JSON.parse(JSON.stringify(layers)), setOption, setMoods, colour: () => colour, setColour };
 	return LHG.studio;
 }

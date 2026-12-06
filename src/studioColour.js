@@ -1,8 +1,9 @@
 // Studio, Colour row: a row of round swatches, each a full palette for this orb (light c1, partner light c2, background).
 // One swatch at a time; tapping the chosen one again releases it (back to the page's own colours). A swatch is ABSOLUTE:
-// it replaces the base colours, and the moods' colour pulls (OKLab blends in src/moods.js) then act on top of it, so Dream
-// on Ocean is a violet-tinted ocean. This module only records the choice and asks the Studio to apply; it never sets LHG
-// values itself. Colour paths inactive on this page (c2 colours only the partner half) are skipped by the Studio.
+// it replaces the orb's colours while no mood is on. A mood OWNS the colour while it is on (its hue pull starts from the
+// page's own colours, as without a swatch); the row then dims and says so, and the swatch comes back when the last mood is
+// released. This module only records the choice and asks the Studio to apply; it never sets LHG values itself. Colour paths
+// inactive on this page (c2 colours only the partner half) are skipped by the Studio.
 // DOM only, no timers. installColour(box, studio) mounts into the Studio element, after the Mood row.
 // © Bjørn Staal, "Entangled" (fxhash VERTEX 2024) — this file is part of a study derived from it, see NOTICE.md
 
@@ -28,11 +29,13 @@ const CSS = `
 #lhg-studio .sw:active i{transform:scale(.8)}
 #lhg-studio .sw:focus{outline:none}#lhg-studio .sw:focus-visible::before{content:"";position:absolute;inset:0;border-radius:50%;box-shadow:0 0 0 2px var(--lhg-accent)}
 #lhg-studio .col .name{font-size:13px;color:var(--lhg-fg-dim);margin:2px 2px 0;min-height:17px}
+#lhg-studio .col .row{transition:opacity .2s}#lhg-studio .col.muted .row{opacity:.4}
+#lhg-studio .col.muted .sw[aria-pressed=true]::after{border-color:var(--lhg-fg-faint)}
 @media (max-width:640px){#lhg-studio:not(.full) .col{display:none}}
 @media (prefers-reduced-motion:reduce){#lhg-studio .sw i{transition:none}#lhg-studio .sw[aria-pressed=true] i,#lhg-studio .sw:active i{transform:none}}
 `;
 
-/** studio: { colour() → id|null, setColour(id|null) } */
+/** studio: { colour() → id|null, setColour(id|null), moodsOn() → bool } */
 export function installColour(box, studio) {
 	if (!box || !studio || box.querySelector('.col')) return;
 	const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
@@ -49,10 +52,13 @@ export function installColour(box, studio) {
 		b.addEventListener('click', () => { const on = studio.colour() !== id; studio.setColour(on ? id : null); render(); });
 		row.appendChild(b); return b;
 	});
+	// while any mood is on, the mood owns the colour: the row dims and says so; the chosen swatch (still selectable) is the
+	// colour the orb returns to when the last mood is released
 	function render() {
-		const cur = studio.colour();
+		const cur = studio.colour(), muted = !!(studio.moodsOn && studio.moodsOn());
 		for (const b of btns) b.setAttribute('aria-pressed', String(b.dataset.sw === cur));
-		name.textContent = cur ? SWATCHES[cur].label : 'Own colours';
+		sec.classList.toggle('muted', muted);
+		name.textContent = muted ? 'Moods bring their own colour' : cur ? SWATCHES[cur].label : 'Own colours';
 	}
 	render();
 	return { render };
