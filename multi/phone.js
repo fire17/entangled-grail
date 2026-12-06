@@ -151,19 +151,27 @@ function installDiagOverlay(canvas, getFrames, getState, p) {
 #lhg-panel .row{grid-template-columns:110px 1fr 52px!important;margin:6px 0!important}#lhg-panel summary{padding:6px 0!important}#lhg-panel button,#lhg-panel select,#lhg-panel input[type=number]{font-size:14px!important;padding:4px 8px!important}#lhg-panel input[type=range]{height:24px!important}}
 #lhg-toggle{position:fixed;right:12px;bottom:12px;z-index:10001;box-sizing:border-box;width:var(--lhg-toggle-w, 96px);height:40px;padding:0;text-align:center;
 font:15px system-ui,-apple-system,sans-serif;color:#ece8de;background:rgba(18,18,22,.88);border:1px solid rgba(255,255,255,.22);border-radius:20px;display:none}
-@media (pointer:coarse){#lhg-toggle{height:44px;border-radius:22px}}`;
+@media (pointer:coarse){#lhg-toggle{height:44px;border-radius:22px}}
+@media (max-width:640px){#lhg-toggle{bottom:calc(var(--lhg-sheet, 0px) + 12px)}}`;
 	document.head.appendChild(st);
 	document.addEventListener('gesturestart', e => e.preventDefault()); // iOS Safari ignores user-scalable=no; this stops the page pinch-zoom
-	let btn = null, seen = false;
+	// One Controls button. With the Studio sheet loaded (window.LHG.studio + #lhg-studio) it opens/closes the sheet; otherwise
+	// it shows/hides the control panel. A panel is closed the first time it is seen, unless it carries data-keep (opened on
+	// purpose, e.g. the sheet's Advanced button). Fixed width; the label follows the state: Controls / Close.
+	let btn = null, seenPanel = null;
+	const studio = () => (window.LHG && window.LHG.studio && document.getElementById('lhg-studio') ? window.LHG.studio : null);
+	const label = () => { const s = studio(), p = document.getElementById('lhg-panel');
+		btn.textContent = (s ? s.isOpen() : !!(p && !p.classList.contains('hidden'))) ? 'Close' : 'Controls'; };
 	const iv = setInterval(() => {
-		const p = document.getElementById('lhg-panel'); if (!p) return;
+		const p = document.getElementById('lhg-panel');
+		if (!p && !studio()) return;
 		if (!btn) {
 			btn = document.createElement('button'); btn.id = 'lhg-toggle'; document.body.appendChild(btn);
-			btn.onclick = () => p.classList.toggle('hidden');
+			btn.onclick = () => { const s = studio(), q = document.getElementById('lhg-panel'); if (s) s.toggle(); else if (q) q.classList.toggle('hidden'); label(); };
 		}
-		if (!seen) { seen = true; p.classList.add('hidden'); }   // closed by default on every width
+		if (p && p !== seenPanel) { seenPanel = p; if (!p.dataset.keep) p.classList.add('hidden'); }   // closed by default on every width
 		btn.style.display = 'block';
-		btn.textContent = p.classList.contains('hidden') ? 'Controls' : 'Close';   // fixed-width button (the bar leaves room for it)
+		label();
 	}, 300);
-	setTimeout(() => { if (!seen) clearInterval(iv); }, 120000);
+	setTimeout(() => { if (!btn) clearInterval(iv); }, 120000);
 })();

@@ -51,6 +51,7 @@ const CSS = `
 #lhg-dilation button.fine:active,#lhg-dilation button.rst:active{background:var(--lhg-accent-soft)}
 #lhg-dilation button:focus{outline:none}#lhg-dilation button:focus-visible{box-shadow:0 0 0 2px var(--lhg-accent)}
 #lhg-dilation .dn{grid-area:dn}#lhg-dilation .up{grid-area:up}#lhg-dilation .rst{grid-area:rst;color:var(--lhg-tick-home)}
+@media (max-width:640px){#lhg-dilation{bottom:calc(var(--lhg-sheet, 0px) + 12px)}}
 @media (max-width:480px){#lhg-dilation{left:10px;transform:none;width:calc(100vw - 32px - var(--lhg-toggle-w, 96px));padding:4px 8px 2px;gap:0 4px;
  grid-template-columns:minmax(0,1fr) auto auto auto;grid-template-areas:"lbl dn val up" "trk trk trk trk"}
  #lhg-dilation .lbl{font-size:var(--lhg-fs-sm)}#lhg-dilation .val{min-width:3.1em;text-align:center}#lhg-dilation .rst{display:none}}
@@ -68,11 +69,15 @@ export function installDilation(LHG) {
 		'</div></div><button type="button" class="fine up" title="faster (fine step)" aria-label="faster">+</button>' +
 		'<span class="val" aria-live="polite"></span><button type="button" class="rst" title="back to 1x" aria-label="reset to 1x">1</button>';
 	document.body.appendChild(box);
-	// --lhg-dock on :root = the bottom strip the bar takes (its 12 px bottom offset + its own height), so the control panel ends
-	// above it. Measured from the bar itself, not innerHeight (unreliable on phones while the page zooms or the URL bar moves).
-	// Written when the bar's size changes (ResizeObserver): never per frame.
-	const dock = () => document.documentElement.style.setProperty('--lhg-dock', Math.ceil(12 + box.offsetHeight) + 'px');
+	// --lhg-dock on :root = the bottom strip the bar takes (its bottom offset, which on phones includes the Studio sheet's
+	// --lhg-sheet, + its own height), so the control panel ends above it. Measured from the bar itself, not innerHeight
+	// (unreliable on phones while the page zooms or the URL bar moves). Written when the bar's size changes (ResizeObserver)
+	// or when :root's inline style changes (the sheet writing --lhg-sheet); only an actual change is written: never per frame.
+	let docked = '';
+	const dock = () => { const v = Math.ceil((parseFloat(getComputedStyle(box).bottom) || 12) + box.offsetHeight) + 'px';
+		if (v !== docked) { docked = v; document.documentElement.style.setProperty('--lhg-dock', v); } };
 	dock(); if (typeof ResizeObserver === 'function') new ResizeObserver(dock).observe(box);
+	if (typeof MutationObserver === 'function') new MutationObserver(dock).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
 	const inp = box.querySelector('input'), val = box.querySelector('.val'), btn = box.querySelector('button[aria-label="reset to 1x"]'), ticks = [...box.querySelectorAll('.tk')];
 	// The original piece's (dormant) mouse controller listens on window and calls preventDefault() on EVERY mousemove; a range
 	// input's mouse drag is cancelled by that (touch works, it uses a different path). Stop mouse moves from leaving the bar so
