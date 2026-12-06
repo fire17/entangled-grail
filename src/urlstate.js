@@ -1,4 +1,5 @@
-// Shareable URL state for the three pages: every setting changed through LHG.set (the control panel, the API, ?lhgset)
+// Shareable URL state for the three pages: every setting changed through LHG.set or LHG.applyScene (the Studio, the control
+// panel, the API, ?lhgset)
 // is written into the address bar, and a link opened fresh re-applies it. Nothing is reloaded and no history entries are
 // added (history.replaceState, debounced 300 ms).
 //
@@ -78,6 +79,15 @@ export function installUrlState(LHG) {
 		const r = origReset.call(this, path);
 		if (!path) { changed.clear(); requested.clear(); } else { changed.delete(path); requested.delete(path); }
 		schedule();
+		return r;
+	};
+	// a scene applied in one go (Studio moods, panel scenes 1-9) is recorded like the same values set one by one
+	const origScene = LHG.applyScene;
+	if (typeof origScene === 'function') LHG.applyScene = function (scene, opts) {
+		const paths = scene && typeof scene === 'object' ? Object.keys(scene).filter(p => !SKIP(p) && p !== 'iteration.morph') : [];
+		for (const p of paths) if (!boot.has(p)) { try { boot.set(p, enc(LHG.get(p))); } catch (e) {} }
+		const r = origScene.call(this, scene, opts);
+		if (r && r.ok !== false) for (const p of paths) if (!(r.errors && r.errors[p])) note(p, scene[p]);
 		return r;
 	};
 	LHG.__urlState = { changed, boot, url: () => location.href };
