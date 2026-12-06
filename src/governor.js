@@ -15,8 +15,10 @@ const LEVELS = [
 // 60 physics steps per wall second × time.speed. k = floor(ideal + .3), ideal = 60 · speed · update interval, k >= 1; k = 1 at
 // 60 fps and speed 1 (today's path), and k = 1 below speed 1 unless the device is slow. Caps: 2 at speed <= 1, 4 above. The
 // measured interval includes the extra steps, so k is held by a floor: if the frame gets slower than F_FLOOR_MS while k > 1,
-// the cap drops by one (frame rate wins over the look). No steps are added during the preload (lever P handles that phase).
-const K_MAX = 4, K_MAX_SPEED1 = 2, F_FLOOR_MS = 40;
+// the cap drops by one (frame rate wins over the look). The cap recovers: after F_UP_AFTER with the median under F_OK_MS it rises
+// by one; a drop within 10 s of a rise doubles the wait before the next rise (same back-off as the levels). The floor is not
+// judged in the first F_SETTLE after the preload ends (the page is still settling). No steps are added during the preload.
+const K_MAX = 4, K_MAX_SPEED1 = 2, F_FLOOR_MS = 40, F_OK_MS = 30, F_UP_AFTER = 5000, F_SETTLE = 3000;
 const WINDOW = 30, SLOW = 1.18, FAST = 1.05, DOWN_AFTER = 2000, UP_AFTER = 5000, MIN_GAP = 3000;
 
 export function createGovernor({ pinned = false, targetMs = 1000 / 60 } = {}) {
@@ -28,7 +30,7 @@ export function createGovernor({ pinned = false, targetMs = 1000 / 60 } = {}) {
 	const forced = !off && q !== null && /^\d+$/.test(q) ? Math.min(+q, LEVELS.length - 1) : null;
 	let level = forced ?? 0, why = off ? (pinned ? 'idle (preview/headless)' : 'off (?gov=off)') : forced !== null ? 'forced (?gov=' + q + ')' : 'start';
 	const win = []; let last = 0, med = 0, slowSince = null, fastSince = null, lastChange = -1e9, lastUp = -1e9, upBlockedUntil = 0, backoff = 10000;
-	let kMax = K_MAX, k = 1, kDropAt = 0;
+	let kMax = K_MAX, k = 1, kChangeAt = -1e9, kUpAt = -1e9, kOkSince = null, kUpBlockedUntil = 0, kBackoff = 10000, settledAt = null, kLast = '';
 	const median = () => { const s = [...win].sort((a, b) => a - b); return s[s.length >> 1]; };
 	function set(l, now, reason) { level = l; lastChange = now; slowSince = fastSince = null; win.length = 0; why = reason; }
 	return {
@@ -51,16 +53,37 @@ export function createGovernor({ pinned = false, targetMs = 1000 / 60 } = {}) {
 		/** physics steps for this displayed frame (1 = the original path); speed = time.speed (1 when unset) */
 		steps(speed = 1, preloading = false) {
 			if (forcedK !== null) return (k = forcedK);
-			if (off || !med || preloading || speed <= 1 && med < 1000 / 45) return (k = 1);
-			const interval = med < 12 ? 2 * med : med;                       // the original's >80 fps rule runs update() every 2nd rAF
 			const now = performance.now();
-			if (k > 1 && med > F_FLOOR_MS && kMax > 1 && now - kDropAt > MIN_GAP) { kMax--; kDropAt = now; why = `steps capped at ${kMax}: ${med.toFixed(1)} ms > ${F_FLOOR_MS}`; }
+			if (preloading) { settledAt = null; return (k = 1); }
+			settledAt ??= now;
+			if (off || !med) return (k = 1);
+			// step cap: drop on a slow frame while stepping (after the settle time), recover after a calm stretch
+			if (k > 1 && med > F_FLOOR_MS && kMax > 1 && now - kChangeAt > MIN_GAP && now - settledAt > F_SETTLE) {
+				if (now - kUpAt < 10000) { kUpBlockedUntil = now + kBackoff; kBackoff *= 2; }
+				kMax = Math.min(kMax, k) - 1; kChangeAt = now; kOkSince = null; kLast = `dropped to ${kMax} (${med.toFixed(1)} ms > ${F_FLOOR_MS})`; // straight below the k in use
+			} else if (kMax < K_MAX && med < F_OK_MS) {
+				kOkSince ??= now;
+				if (now - kOkSince > F_UP_AFTER && now - kChangeAt > MIN_GAP && now > kUpBlockedUntil) {
+					kMax++; kChangeAt = kUpAt = now; kOkSince = null; kLast = `raised to ${kMax} (${med.toFixed(1)} ms < ${F_OK_MS} for ${F_UP_AFTER / 1000} s)`;
+				}
+			} else kOkSince = null;
+			if (speed <= 1 && med < 1000 / 45) return (k = 1);
+			const interval = med < 12 ? 2 * med : med;                       // the original's >80 fps rule runs update() every 2nd rAF
 			return (k = Math.max(1, Math.min(kMax, speed <= 1 ? K_MAX_SPEED1 : K_MAX, Math.floor(60 * speed * interval / 1000 + .3))));
 		},
 		get level() { return level; },
 		/** preload work caps for rdPolyline (null = the original per-frame budgets) */
 		preloadCap() { return LEVELS[level].preload || null; },
 		/** one line for the ?diag=1 meter */
-		line() { return `gov L${level} ${LEVELS[level].name}  steps ${k} (max ${kMax})  frame ms ${med ? med.toFixed(1) : '–'} (target ${targetMs.toFixed(1)})  why ${why}`; },
+		line() {
+			const now = performance.now();
+			const cap = forcedK !== null ? 'forced (?gov_k)' : kMax === K_MAX ? 'cap full' + (kLast ? ', last ' + kLast : '')
+				: now < kUpBlockedUntil ? `cap ${kMax}, rise held ${((kUpBlockedUntil - now) / 1000).toFixed(0)} s (back-off), last ${kLast}`
+				: kOkSince !== null ? `cap ${kMax}, rising: ${((now - kOkSince) / 1000).toFixed(1)}/${F_UP_AFTER / 1000} s under ${F_OK_MS} ms`
+				: `cap ${kMax}, waiting for median < ${F_OK_MS} ms, last ${kLast}`;
+			return `gov L${level} ${LEVELS[level].name}  steps ${k} (max ${kMax}; ${cap})  frame ms ${med ? med.toFixed(1) : '–'} (target ${targetMs.toFixed(1)})  level why ${why}`;
+		},
+		/** test hook: current step cap */
+		get kMax() { return kMax; },
 	};
 }
