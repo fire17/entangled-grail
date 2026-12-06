@@ -355,6 +355,7 @@ export function installSpace(ctx, clockFrame, VIEW) {
 
 	// ---- per-frame
 	function onSpace() {
+		if (S.noRender) stepSim();   // governor sub-step (k > 1): beforeRender is skipped on this call; never runs at k = 1
 		const f = clockFrame();
 		for (const [key, tw] of tweens) {
 			const k = Math.min(1, Math.max(0, (f - tw.start + 1) / tw.dur)); // same semantics as scheduler.js: dur 1 lands on its creation frame
@@ -401,7 +402,16 @@ export function installSpace(ctx, clockFrame, VIEW) {
 	}
 	function beforeRender(radius) {
 		viewInv.setFromMatrix4(VIEW.rotation(_rot)).transpose();
-		// bubbles
+		stepSim();   // drawn frame: exactly the original order (uniforms → compute → render uniforms), unchanged for k = 1
+		if (!sys) return;
+		const RU = sys.RU;
+		RU.posTex.value = sys.g.getCurrentRenderTarget(sys.vPos).texture;
+		RU.scale.value = S.canvasScale; RU.pixR.value = S.pixelRatio; RU.alpha.value = S.alpha; RU.sphereRadius.value = radius * V.zoom;
+	}
+	/** one bubble-sim step: slot uniforms + one GPGPU compute. Called once per update(): from beforeRender on the drawn call,
+	 *  and from onSpace on the governor's non-drawn sub-steps (S.noRender), so the bubble dust keeps pace with its bodies
+	 *  and with the orb's sim (which also computes once per update) when lever F runs k > 1 steps per displayed frame. */
+	function stepSim() {
 		if (!sys) return;
 		const U = sys.U;
 		let any = false;
@@ -421,9 +431,6 @@ export function installSpace(ctx, clockFrame, VIEW) {
 		U.curlSize1.value = mp.curlSize1; U.curlStrength1.value = mp.curlStrength1;
 		sys.points.visible = any;
 		if (any && !S.paused) sys.g.compute();
-		const RU = sys.RU;
-		RU.posTex.value = sys.g.getCurrentRenderTarget(sys.vPos).texture;
-		RU.scale.value = S.canvasScale; RU.pixR.value = S.pixelRatio; RU.alpha.value = S.alpha; RU.sphereRadius.value = radius * V.zoom;
 	}
 	function beforeComposite() {
 		const tinted = [...bubbles.values()].filter(b => paletteMix(b.palette)[2] && b.vis > .01);
