@@ -34,6 +34,10 @@ export function installDilation(LHG) {
 	box.innerHTML = '<span class="lbl">Time Dilation</span><input type="range" min="0" max="' + STEPS + '" step="1" aria-label="Time Dilation"><span class="val"></span><button title="back to 1x" aria-label="reset to 1x">1</button>';
 	document.body.appendChild(box);
 	const inp = box.querySelector('input'), val = box.querySelector('.val'), btn = box.querySelector('button');
+	// The original piece's (dormant) mouse controller listens on window and calls preventDefault() on EVERY mousemove; a range
+	// input's mouse drag is cancelled by that (touch works, it uses a different path). Stop mouse moves from leaving the bar so
+	// the thumb drags on desktop; the canvas and the original listeners are untouched (they still see every move elsewhere).
+	box.addEventListener('mousemove', e => e.stopPropagation());
 	const cur = () => { const s = Number(LHG.get('time.speed')); return Number.isFinite(s) && s > 0 ? s : 1; };
 	let shown = cur(); inp.value = String(toPos(shown)); val.textContent = fmt(shown);
 	let want = null, raf = 0, fromSlider = false;
