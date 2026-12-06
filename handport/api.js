@@ -19,6 +19,7 @@ import { RDPolyline } from './rdPolyline.js';
 import { createScheduler } from './scheduler.js';
 import { featuresForIteration } from './features.js';
 import { instanceIndex } from './platform.js';
+import { specialisePositionTarget } from './spec.js';
 const THREE = window.THREE;
 
 const MOTION_KEYS = ['extraSin', 'speed', 'noiseScale', 'nIndexMultiplier1', 'nIndexMultiplier2', 'nRevolutions1', 'nRevolutions2',
@@ -115,7 +116,7 @@ const LAYER_COLOR_PATCH = ['c.w = vis;', 'c.w = min(9.9, vis * lhgLayerAlpha[iTy
 const LAYERS = ['shell', 'outer', 'core', 'bridge', 'web'];
 const SPIN_LAYERS = ['shell', 'outer', 'core', 'bridge']; // index = lhgLayer 0..3
 const countOf = (h, n) => h.split(n).length - 1;
-function applyExt(src) {
+export function applyExt(src) {
 	for (const [from, to] of EXT_PATCHES) { if (countOf(src, from) !== 1) throw new Error('ext patch anchor not unique: ' + from.slice(0, 40)); src = src.replace(from, to); }
 	// per-orb curl: every use of curlStrength1 in motion-0 + preload
 	return src.split(') * curlStrength1;').join(') * curlStrength1 * lhgOrbCurl[index];');
@@ -193,10 +194,12 @@ export function installApi(ctx) {
 		const old = v.material.fragmentShader;
 		let oldBody = glsl('sim/positionTarget.frag', S.ptVars || pristine);
 		if (S.extCompiled) oldBody = applyExt(oldBody);
+		oldBody = specialisePositionTarget(oldBody, S.ptVars || pristine, false);   // SPEC: the running text is the specialised one (identity without ?spec=1)
 		const prefix = old.slice(0, old.length - oldBody.length);
 		if (prefix + oldBody !== old) throw new Error('positionTarget prefix mismatch');
 		let body = glsl('sim/positionTarget.frag', vars);
 		if (S.ext) body = applyExt(body);
+		body = specialisePositionTarget(body, vars);                               // SPEC: AFTER the ext patches (their anchors live in the blocks)
 		v.material.fragmentShader = prefix + body;
 		S.ptVars = vars;
 		S.extCompiled = !!S.ext;
@@ -673,7 +676,7 @@ export function installApi(ctx) {
 	function isPristine() {
 		const v = ctx.sim.vars.positionTarget.material.fragmentShader;
 		if (window.__LHG_VIEW && window.__LHG_VIEW.isActive()) return false;
-		return v.endsWith(glsl('sim/positionTarget.frag', pristine)) && !S.ext && !Object.keys(valueOf).length && !S.pristineColorFS;
+		return v.endsWith(specialisePositionTarget(glsl('sim/positionTarget.frag', pristine), pristine, false)) && !S.ext && !Object.keys(valueOf).length && !S.pristineColorFS;
 	}
 	function timeline(obj) {
 		// accepts both shapes: {frame, set:{path:value}, duration, easing} and the clip-timeline shape {f, set:"path", to, dur, ease}

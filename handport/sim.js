@@ -21,6 +21,7 @@
 import { glsl, lib, uvFromPolar } from '../src/shaders/index.js';
 import { createFusedSim } from '../src/fusedSim.js'; // fused status for the meter: src/fusedSim.js fusedStatus
 import { GPUComputationRenderer, ParamSet } from './gpgpu.js';
+import { specialisePositionTarget } from './spec.js';
 const THREE = window.THREE;
 
 export const NUM_PARTICLES = 15e5;
@@ -83,7 +84,8 @@ export function positionTargetShader(features, L, motionParams) {
 	vars.SAME_OWNER_SUBTRACT = L.random_bool(.5);
 	vars.ROTATION_SPEED_DIAGRAM = ge.rotationSpeedDiagram.toPrecision(5);
 	positionTargetShader.vars = vars; // kept for live recompiles (LHG) — RNG is NOT re-drawn
-	return glsl('sim/positionTarget.frag', vars);
+	// SPEC (opt-in ?spec=1): delete code that is provably dead for these literals (spec.js; deletions only, kept bytes = original text)
+	return specialisePositionTarget(glsl('sim/positionTarget.frag', vars), vars);
 }
 
 /**

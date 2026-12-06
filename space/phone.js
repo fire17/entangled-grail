@@ -91,6 +91,18 @@ function fusedLine() {
 	if (f.state === 'on') return `fused ON: ${f.passes} pass${f.passes > 1 ? 'es (4+2 split)' : ' (all 6 outputs)'}, max draw buffers ${f.maxOut}`;
 	return `fused ${f.state.toUpperCase()}: ${f.why} → the separate passes run`;
 }
+// spec shader trim (opt-in ?spec=1, handport page only): off / ON with what was removed / FALLBACK. Works together with ?fused=1:
+// the fused pass is assembled from the current (trimmed) shader text, so both apply at once.
+function specLine() {
+	const st = window.__LHG_SPEC_STATE;
+	if (!st) return 'spec: not on this page (handport only)';
+	if (!st.enabled) return 'spec off (add ?spec=1 to try it)';
+	const log = window.__LHG_SPEC, e = log && log[log.length - 1];
+	if (!e) return 'spec ON: no shader built yet';
+	if (e.fallback) return `spec FALLBACK: ${e.fallback} → the full shader runs`;
+	const both = fusedStatus.state === 'on' ? ' (fused pass uses the trimmed shader)' : '';
+	return `spec ON: removed ${e.removed.length ? e.removed.join(' + ') : 'nothing (no dead code for this iteration)'}, noise calls ${e.cnoiseBefore - 1}→${e.cnoiseAfter - 1}${both}`;
+}
 function installDiagOverlay(canvas, getFrames, getState, p) {
 	canvas.addEventListener('webglcontextlost', () => diagEvents.push(`${stamp()} webglcontextlost`));
 	canvas.addEventListener('webglcontextrestored', () => diagEvents.push(`${stamp()} webglcontextrestored`));
@@ -127,6 +139,7 @@ function installDiagOverlay(canvas, getFrames, getState, p) {
 			preloadLine(S, preload, now),
 			S.gov ? S.gov.line() : 'gov n/a',
 			fusedLine(),
+			specLine(),
 			`paused ${!!S.paused}`,
 			`dpr ${devicePixelRatio}  canvas ${size}  css ${canvas.style.width}×${canvas.style.height}  canvas resizes ${resizes}  window resize events ${winResizes}`,
 			`maxTex ${p.maxTex}  float target ${p.floatTarget ? 'ok' : 'NO'}  float linear ${p.linear ? 'yes' : 'NO'}  gl.getError ${glErr}`,
