@@ -15,6 +15,7 @@ import { MOODS, LAYERS, compose } from './moods.js';
 import { installLayers } from './studioLayers.js';
 import { installGame } from './studioGame.js';
 import { attachSheetGestures } from './sheetGestures.js';
+import { installColour, SWATCHES } from './studioColour.js';
 
 const CHIPS = ['calm', 'joy', 'wild', 'dream', 'tender', 'tense', 'focus', 'storm'];   // first four stay first (peek row)
 const GLIDE = 72;   // frames (~1.2 s at 60 fps)
@@ -132,16 +133,22 @@ export function installStudio(LHG, opts = {}) {
 	// ---- moods
 	const active = new Set();
 	const layers = {};    // { whole: { pace: 'slow', … }, … }: Layer-row choices (src/studioLayers.js), composed with the moods
-	const anyLayer = () => Object.values(layers).some(o => Object.keys(o).length);
+	let colour = null;    // Colour row (src/studioColour.js): one swatch id or null; its colours are the base the moods blend from
+	const anyLayer = () => Object.values(layers).some(o => Object.keys(o).length) || !!colour;
 	let neutral = null;   // the values in force before the first press (re-taken whenever no mood and no layer option is active)
 	const paths = () => { const s = new Set(); for (const k of CHIPS) for (const x of [...(MOODS[k]?.deltas || []), ...(MOODS[k]?.pair || [])]) s.add(x.path);
 		for (const L of Object.values(LAYERS)) for (const ax of Object.values(L.options)) for (const o of Object.values(ax)) for (const p of Object.keys(o)) s.add(p);
+		for (const w of Object.values(SWATCHES)) for (const p of Object.keys(w.set)) s.add(p);
 		return [...s]; };
 	const usable = p => { try { const a = LHG.applicable ? LHG.applicable(p) : { active: true }; const v = LHG.get(p); return a.active !== false && v !== undefined && v !== null; } catch (e) { return false; } };
 	function apply() {
 		if (!neutral) { neutral = {}; for (const p of paths()) if (usable(p)) neutral[p] = LHG.get(p); }
 		let pair = false; try { pair = Number(LHG.get('pair.enabled')) === 1; } catch (e) {}
-		const out = active.size || anyLayer() ? compose({ neutral, layers, moods: [...active], pair }) : {};
+		// a swatch replaces the base colours (those usable here); layers and moods then compose on top of that base, so a
+		// mood's colour pull blends from the swatch. The swatch's own colours are kept where compose leaves them unchanged.
+		const sw = colour ? Object.fromEntries(Object.entries(SWATCHES[colour].set).filter(([p]) => p in neutral)) : {};
+		const base = { ...neutral, ...sw };
+		const out = active.size || anyLayer() ? { ...sw, ...compose({ neutral: base, layers, moods: [...active], pair }) } : {};
 		for (const p of Object.keys(neutral)) {
 			if (!usable(p)) continue;
 			const v = p in out ? out[p] : neutral[p];
@@ -191,6 +198,9 @@ export function installStudio(LHG, opts = {}) {
 		why.textContent = ''; apply(); if (game) game.onChange(active); };
 	const canUse = id => moodPaths(id).some(usable);
 	try { game = installGame(box, { ids: () => CHIPS.filter(k => MOODS[k]), moods: () => [...active], setMoods, canUse }); } catch (e) { console.warn('Studio: game', e); }
-	LHG.studio = { toggle, open, close, isOpen, moods: () => [...active], layers: () => JSON.parse(JSON.stringify(layers)), setOption, setMoods };
+	// Colour row (src/studioColour.js): records the swatch here; apply() makes it the base the moods blend from
+	const setColour = id => { colour = id && SWATCHES[id] ? id : null; apply(); };
+	try { installColour(box, { colour: () => colour, setColour }); } catch (e) { console.warn('Studio: colour', e); }
+	LHG.studio = { toggle, open, close, isOpen, moods: () => [...active], layers: () => JSON.parse(JSON.stringify(layers)), setOption, setMoods, colour: () => colour, setColour };
 	return LHG.studio;
 }
