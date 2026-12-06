@@ -13,6 +13,7 @@
 import { ensureUi } from './ui.js';
 import { MOODS, LAYERS, compose } from './moods.js';
 import { installLayers } from './studioLayers.js';
+import { installGame } from './studioGame.js';
 
 const CHIPS = ['calm', 'joy', 'wild', 'dream'];
 const GLIDE = 72;   // frames (~1.2 s at 60 fps)
@@ -144,12 +145,20 @@ export function installStudio(LHG, opts = {}) {
 		if (on) active.add(k); else active.delete(k);
 		c.setAttribute('aria-pressed', String(on));
 		apply();
+		if (game) game.onChange(active);
 	});
+	let game = null;
 
 	render();
 	// Layer row (src/studioLayers.js): records choices here; apply() composes them with the moods
 	const setOption = (L, axis, opt) => { const o = (layers[L] ||= {}); if (opt) o[axis] = opt; else delete o[axis]; apply(); };
 	try { installLayers(box, { layers: () => JSON.parse(JSON.stringify(layers)), setOption, usable, reason: reasonOf }, LHG); } catch (e) { console.warn('Studio: layers', e); }
-	LHG.studio = { toggle, open, close, isOpen, moods: () => [...active], layers: () => JSON.parse(JSON.stringify(layers)), setOption };
+	// game layer (src/studioGame.js): pair names, the found counter, Surprise, Share
+	const setMoods = ids => { active.clear(); for (const id of ids) if (CHIPS.includes(id)) active.add(id);
+		for (const c of box.querySelectorAll('.chip[data-mood]')) c.setAttribute('aria-pressed', String(active.has(c.dataset.mood)));
+		why.textContent = ''; apply(); if (game) game.onChange(active); };
+	const canUse = id => moodPaths(id).some(usable);
+	try { game = installGame(box, { ids: () => CHIPS.filter(k => MOODS[k]), moods: () => [...active], setMoods, canUse }); } catch (e) { console.warn('Studio: game', e); }
+	LHG.studio = { toggle, open, close, isOpen, moods: () => [...active], layers: () => JSON.parse(JSON.stringify(layers)), setOption, setMoods };
 	return LHG.studio;
 }
