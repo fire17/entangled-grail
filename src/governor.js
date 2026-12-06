@@ -6,11 +6,9 @@
 // ?gov=<n> forces level n (testing). design: notes/FPS-GOVERNOR.md
 const LEVELS = [
 	{ name: 'exact' },
-	// L1: slice the preload (tracer steps / ordering ms per frame). Same polyline (each slice computes the same steps), the orb
-	// forms over a few more frames; the frame no longer carries a burst of up to 250 tracer passes. The reaction-diffusion phase
-	// keeps its original 0.8 ms-per-frame budget (no batch cap): capping it at one batch of 20 steps made a slow device need
-	// thousands/20 frames (169 at iteration 250, up to 1500) and so made the start SLOWER, the opposite of the intent.
-	{ name: 'preload-slices', preload: { rdBatches: null, tracerSteps: 25, orderMs: 4 } },
+	// L1: slice the preload (RD batches / tracer steps / ordering ms per frame). Same polyline (each slice computes the same
+	// steps), the orb forms over more frames; the frame no longer carries a burst of up to 250 tracer passes.
+	{ name: 'preload-slices', preload: { rdBatches: 1, tracerSteps: 25, orderMs: 4 } },
 ];
 // Lever F (steps per frame): the physics is per STEP (spring .01, damping .9, no dt) while its target moves on the wall clock,
 // so a device at 30 fps runs the spring at half the designed rate per second → more lag and overshoot. The intended look is
@@ -73,9 +71,6 @@ export function createGovernor({ pinned = false, targetMs = 1000 / 60 } = {}) {
 			const interval = med < 12 ? 2 * med : med;                       // the original's >80 fps rule runs update() every 2nd rAF
 			return (k = Math.max(1, Math.min(kMax, speed <= 1 ? K_MAX_SPEED1 : K_MAX, Math.floor(60 * speed * interval / 1000 + .3))));
 		},
-		/** preload fade-in step multiplier: 1 (the original +.01 per frame) unless the device is slow (median > 22 ms), then
-		 *  round(median / 16.7) capped at 4, so the dim intro reaches its .25 in about the same wall time as at 60 fps */
-		fadeStep() { if (off || forcedK !== null || !med || med <= 22) return 1; return Math.max(1, Math.min(4, Math.round(med / (1000 / 60)))); },
 		get level() { return level; },
 		/** preload work caps for rdPolyline (null = the original per-frame budgets) */
 		preloadCap() { return LEVELS[level].preload || null; },
