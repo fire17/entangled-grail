@@ -7,7 +7,7 @@
 //   2. Moods are RELATIVE to that result, every pressed mood at once:
 //        mul   → factors multiply            (Joy ×1.35 time + Storm ×1.9 time = ×2.565)
 //        add   → offsets add                 (Wild +0.6 spin + Storm +0.5 spin = +1.1 → clamped to 1)
-//        blend → colours mix in OKLab: base + Σ wᵢ·(targetᵢ − base), Σw capped at 0.8 (weights scaled down proportionally)
+//        blend → colours mix in OKLab: base + Σ wᵢ·(targetᵢ − base), Σw capped at BLEND_MAX 0.9 (weights scaled down proportionally)
 //        set   → not used by moods (only layer options set; the one exclusive choice, Character, is last-press-wins)
 //   3. The result is clamped to SAFE[path] (inside LHG.limits and the panel ranges).
 //   Each mood alone moves a path at most 60% of the way from neutral to its SAFE edge (log scale for mul), so any two moods
@@ -28,33 +28,40 @@ export const SAFE = {
 	'core.scaleMul': [0.5, 1.8], 'bridge.alpha': [0.3, 3], 'bridge.width': [0.5, 2], 'bridge.flow': [-1, 1],
 };
 export const MOOD_SHARE_MAX = 0.6;
+export const BLEND_MAX = 0.9;   // a mood owns its hue (weight 0.85); pressed together, weights scale so Σw ≤ 0.9
 
 const d = (path, op, value) => ({ path, op, value });
 // single-orb deltas act on iteration 250 alone; pair deltas need the partner on this canvas
+// v3 (design pass): every mood owns a HUE (well apart on the colour wheel, so it reads at a glance, like Dream did) and a MOTION
+// signature (pace + which way the halo turns). Native 250 colour = amber #e57c17 on #1d1d1c.
+//   Calm teal · slow, halo eases back      Joy lemon-sun · quick, halo spins forward, bright
+//   Tender rose · slow, closer, soft halo  Tense crimson · tight radii, fast, grainy
+//   Wild lime · walkers + halo race, halo wheels forward   Dream violet · slowest, slow wheel, glowing halo
+//   Focus ice-white · halo almost gone, crisp shell        Storm steel-blue · fastest, halo wheels BACKWARD, grain
 export const MOODS = {
-	calm: { label: 'Calm', deltas: [d('time.speed', 'mul', 0.6), d('layer.outer.alpha', 'mul', 0.8), d('layer.shell.spin', 'add', -0.15), d('layer.outer.spin', 'add', -0.15),
-		d('grain', 'add', -0.25), d('palette.own.c1', 'blend', ['#d9a35a', 0.35])],
-		pair: [d('bridge.alpha', 'mul', 0.8), d('layer.core.spin', 'add', -0.15)] },
-	joy: { label: 'Joy', deltas: [d('time.speed', 'mul', 1.35), d('layer.outer.alpha', 'mul', 1.4), d('layer.outer.radius', 'mul', 1.04), d('layer.shell.alpha', 'mul', 1.25),
-		d('layer.outer.spin', 'add', 0.35), d('palette.own.c1', 'blend', ['#ffb000', 0.45])],
+	calm: { label: 'Calm', deltas: [d('time.speed', 'mul', 0.55), d('layer.outer.alpha', 'mul', 0.8), d('layer.shell.spin', 'add', -0.2), d('layer.outer.spin', 'add', -0.2),
+		d('grain', 'add', -0.3), d('palette.own.c1', 'blend', ['#46c8b4', 0.85]), d('palette.own.bg', 'blend', ['#0e1c1c', 0.5])],
+		pair: [d('bridge.alpha', 'mul', 0.8), d('layer.core.spin', 'add', -0.2)] },
+	joy: { label: 'Joy', deltas: [d('time.speed', 'mul', 1.4), d('layer.outer.alpha', 'mul', 1.65), d('layer.outer.radius', 'mul', 1.04), d('layer.shell.alpha', 'mul', 1.2),
+		d('layer.outer.spin', 'add', 0.5), d('grain', 'add', -0.2), d('palette.own.c1', 'blend', ['#ffe83a', 0.85]), d('palette.own.bg', 'blend', ['#30240c', 0.6])],
 		pair: [d('core.scaleMul', 'mul', 1.2), d('bridge.alpha', 'mul', 1.6), d('bridge.flow', 'add', 0.5)] },
-	tender: { label: 'Tender', deltas: [d('radius.scale', 'mul', 0.93), d('time.speed', 'mul', 0.75), d('layer.shell.alpha', 'mul', 0.8), d('layer.outer.alpha', 'mul', 1.25),
-		d('layer.outer.radius', 'mul', 1.08), d('grain', 'add', -0.3), d('palette.own.c1', 'blend', ['#f4a29a', 0.5])],
+	tender: { label: 'Tender', deltas: [d('radius.scale', 'mul', 0.93), d('time.speed', 'mul', 0.7), d('layer.shell.alpha', 'mul', 0.8), d('layer.outer.alpha', 'mul', 1.25),
+		d('layer.outer.radius', 'mul', 1.08), d('grain', 'add', -0.3), d('palette.own.c1', 'blend', ['#ff7ae0', 0.85]), d('palette.own.bg', 'blend', ['#211419', 0.5])],
 		pair: [d('bridge.width', 'mul', 1.4), d('bridge.alpha', 'mul', 1.4), d('core.scaleMul', 'mul', 1.15)] },
-	tense: { label: 'Tense', deltas: [d('layer.shell.radius', 'mul', 0.9), d('layer.outer.radius', 'mul', 0.88), d('layer.shell.alpha', 'mul', 1.35), d('layer.outer.alpha', 'mul', 0.7),
-		d('time.speed', 'mul', 1.3), d('grain', 'add', 0.3), d('palette.own.c1', 'blend', ['#e4321b', 0.4])],
+	tense: { label: 'Tense', deltas: [d('layer.shell.radius', 'mul', 0.9), d('layer.outer.radius', 'mul', 0.88), d('layer.shell.alpha', 'mul', 1.3), d('layer.outer.alpha', 'mul', 0.7),
+		d('time.speed', 'mul', 1.35), d('grain', 'add', 0.3), d('palette.own.c1', 'blend', ['#e0182c', 0.85]), d('palette.own.bg', 'blend', ['#1c0b0c', 0.5])],
 		pair: [d('core.scaleMul', 'mul', 0.75), d('bridge.width', 'mul', 0.7)] },
 	wild: { label: 'Wild', deltas: [d('walk.speed', 'mul', 2.2), d('layer.outer.speed', 'mul', 2.2), d('layer.outer.spin', 'add', 0.6), d('layer.outer.spinZ', 'add', 0.6),
-		d('layer.outer.radius', 'mul', 1.2), d('time.speed', 'mul', 1.5), d('palette.own.c1', 'blend', ['#ff5a1f', 0.25])],
+		d('layer.outer.radius', 'mul', 1.15), d('time.speed', 'mul', 1.5), d('palette.own.c1', 'blend', ['#6cf25a', 0.85]), d('palette.own.bg', 'blend', ['#121a0c', 0.5])],
 		pair: [d('layer.core.spin', 'add', 0.45), d('bridge.flow', 'add', 0.6), d('layer.web.speed', 'mul', 2.2)] },
-	dream: { label: 'Dream', deltas: [d('time.speed', 'mul', 0.5), d('layer.outer.alpha', 'mul', 1.65), d('layer.outer.radius', 'mul', 1.2), d('layer.shell.alpha', 'mul', 0.65),
-		d('layer.outer.spinZ', 'add', 0.25), d('grain', 'add', 0.3), d('palette.own.c1', 'blend', ['#a98bff', 0.5]), d('palette.own.bg', 'blend', ['#17142a', 0.5])],
+	dream: { label: 'Dream', deltas: [d('time.speed', 'mul', 0.45), d('layer.outer.alpha', 'mul', 1.65), d('layer.outer.radius', 'mul', 1.2), d('layer.shell.alpha', 'mul', 0.65),
+		d('layer.outer.spinZ', 'add', 0.25), d('grain', 'add', 0.3), d('palette.own.c1', 'blend', ['#a98bff', 0.85]), d('palette.own.bg', 'blend', ['#17142a', 0.5])],
 		pair: [d('bridge.alpha', 'mul', 1.5), d('layer.core.alpha', 'mul', 0.8)] },
-	focus: { label: 'Focus', deltas: [d('layer.outer.alpha', 'mul', 0.6), d('layer.outer.radius', 'mul', 0.88), d('layer.shell.alpha', 'mul', 1.3), d('grain', 'add', -0.35),
-		d('time.speed', 'mul', 0.85), d('palette.own.c1', 'blend', ['#fff1dc', 0.3]), d('palette.own.bg', 'blend', ['#101010', 0.4])],
+	focus: { label: 'Focus', deltas: [d('layer.outer.alpha', 'mul', 0.6), d('layer.outer.radius', 'mul', 0.88), d('layer.shell.alpha', 'mul', 1.25), d('grain', 'add', -0.35),
+		d('time.speed', 'mul', 0.85), d('palette.own.c1', 'blend', ['#e4f2ff', 0.85]), d('palette.own.bg', 'blend', ['#0e1014', 0.5])],
 		pair: [d('bridge.alpha', 'mul', 0.6), d('layer.core.alpha', 'mul', 1.3)] },
 	storm: { label: 'Storm', deltas: [d('time.speed', 'mul', 1.9), d('walk.speed', 'mul', 1.8), d('layer.outer.spinZ', 'add', -0.6), d('layer.outer.spin', 'add', 0.5),
-		d('layer.outer.alpha', 'mul', 1.25), d('layer.shell.radius', 'mul', 0.96), d('grain', 'add', 0.35), d('palette.own.c1', 'blend', ['#ff3d00', 0.35]), d('palette.own.bg', 'blend', ['#0b0c10', 0.6])],
+		d('layer.outer.alpha', 'mul', 1.25), d('layer.shell.radius', 'mul', 0.96), d('grain', 'add', 0.35), d('palette.own.c1', 'blend', ['#5aa2ff', 0.85]), d('palette.own.bg', 'blend', ['#0a0e18', 0.6])],
 		pair: [d('bridge.flow', 'add', -0.6), d('layer.core.spin', 'add', 0.45), d('bridge.width', 'mul', 1.3)] },
 };
 // 'draft' until measured on the GPU; then 'pass' (above the distinctness floor, nothing leaves the frame or blows out) or 'redesign'
@@ -118,7 +125,7 @@ function fromOklab([L, a, b]) { const l = (L + 0.3963377774 * a + 0.2158037573 *
 	return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s]; }
 const toHex = (c) => '#' + c.map((x) => Math.round(Math.min(1, Math.max(0, x)) * 255).toString(16).padStart(2, '0')).join('');
 export function blendColors(base, pulls) {   // pulls: [[targetHex, weight], …]
-	let W = pulls.reduce((s, [, w]) => s + w, 0); const k = W > 0.8 ? 0.8 / W : 1;
+	let W = pulls.reduce((s, [, w]) => s + w, 0); const k = W > BLEND_MAX ? BLEND_MAX / W : 1;
 	const B = oklab(hex2(base).map(toLin)), out = [...B];
 	for (const [t, w] of pulls) { const T = oklab(hex2(t).map(toLin)); for (let i = 0; i < 3; i++) out[i] += k * w * (T[i] - B[i]); }
 	return toHex(fromOklab(out).map((x) => toSrgb(Math.min(1, Math.max(0, x)))));
