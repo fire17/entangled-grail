@@ -402,7 +402,9 @@ function update() { // Zt — one simulation + render frame
 	S.offsetCur.y = S.offsetCur.y + (S.offsetTarget.y - S.offsetCur.y) * k;
 	k = .1; S.mergeTarget = dist < .7 * radius ? 1 : 0; S.mergeTransition += (S.mergeTarget - S.mergeTransition) * k;
 	k = .1; S.diagramVisTarget = !S.isSameOwner || I0.isPreLoading || I1.isPreLoading ? 0 : 1; S.diagramVisibility += (S.diagramVisTarget - S.diagramVisibility) * k;
-	if (S.overrides.alpha !== undefined) S.alpha = S.overrides.alpha; else if (isPreview()) S.alpha = 1; else if (S.isPreLoading && S.alpha < .25) S.alpha += .01; else if (!S.isPreLoading && S.alpha < 1) S.alpha += .02;
+	// preload fade: on a slow device (governor median > 22 ms) the +.01 step is scaled by GOV.fadeStep() (<= 4) and capped at .25;
+	// fadeStep() 1 (60 fps, preview/headless, ?gov=off, first 30 frames) takes the original `S.alpha += .01` branch
+	if (S.overrides.alpha !== undefined) S.alpha = S.overrides.alpha; else if (isPreview()) S.alpha = 1; else if (S.isPreLoading && S.alpha < .25) { const fk = GOV.fadeStep(); if (fk === 1) S.alpha += .01; else S.alpha = Math.min(.25, S.alpha + .01 * fk); } else if (!S.isPreLoading && S.alpha < 1) S.alpha += .02;
 
 	const um = points.material.uniforms;
 	um.time = { value: S.time };

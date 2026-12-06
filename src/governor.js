@@ -73,6 +73,9 @@ export function createGovernor({ pinned = false, targetMs = 1000 / 60 } = {}) {
 			const interval = med < 12 ? 2 * med : med;                       // the original's >80 fps rule runs update() every 2nd rAF
 			return (k = Math.max(1, Math.min(kMax, speed <= 1 ? K_MAX_SPEED1 : K_MAX, Math.floor(60 * speed * interval / 1000 + .3))));
 		},
+		/** preload fade-in step multiplier: 1 (the original +.01 per frame) unless the device is slow (median > 22 ms), then
+		 *  round(median / 16.7) capped at 4, so the dim intro reaches its .25 in about the same wall time as at 60 fps */
+		fadeStep() { if (off || forcedK !== null || !med || med <= 22) return 1; return Math.max(1, Math.min(4, Math.round(med / (1000 / 60)))); },
 		get level() { return level; },
 		/** preload work caps for rdPolyline (null = the original per-frame budgets) */
 		preloadCap() { return LEVELS[level].preload || null; },
