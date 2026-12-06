@@ -5,78 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="icon" href="data:,">
 <title>Live Holy Grail</title>
-<style>
-/* Tokens: the same values as the live Time Dilation bar (src/dilation.js) and the panel buttons. */
-:root{
-  --bg:#0d0d10; --surface:rgba(18,18,22,.72); --surface-hi:rgba(255,255,255,.06);
-  --line:rgba(255,255,255,.14); --line-soft:rgba(255,255,255,.08);
-  --fg:#ece8de; --mut:#b9b3a6; --dim:#8a857b; --acc:#e0a23a;
-  --r-lg:18px; --r-md:10px;
-  --font:system-ui,-apple-system,"Segoe UI",sans-serif;
-}
-*{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%}
-body{margin:0;min-height:100vh;background:var(--bg);color:var(--fg);font:16px/1.55 var(--font);
-  background-image:radial-gradient(60vmax 60vmax at 80% -10%,rgba(224,162,58,.10),transparent 60%),
-                   radial-gradient(50vmax 50vmax at -10% 110%,rgba(236,232,222,.06),transparent 60%)}
-a{color:var(--acc)}
-main{max-width:880px;margin:0 auto;padding:max(48px,env(safe-area-inset-top)) 16px 40px}
-header{margin:0 0 32px}
-h1{margin:0;font-size:clamp(30px,7vw,46px);font-weight:600;letter-spacing:-.02em;line-height:1.1}
-.lede{margin:12px 0 0;max-width:36em;color:var(--mut);font-size:17px}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:0;padding:0;list-style:none}
-.card{position:relative;display:flex;flex-direction:column;min-height:100%;padding:18px 18px 16px;border:1px solid var(--line);
-  border-radius:var(--r-lg);background:var(--surface);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
-  transition:border-color .15s,transform .15s}
-.card:hover,.card:focus-within{border-color:rgba(224,162,58,.55);transform:translateY(-2px)}
-.orb{width:56px;height:56px;margin:0 0 14px;border-radius:50%;flex:none}
-.orb.one{background:radial-gradient(circle at 38% 34%,#f3d39a 0 8%,#e0a23a 22%,rgba(224,162,58,.25) 48%,transparent 70%)}
-.orb.many{background:radial-gradient(circle at 30% 40%,#e0a23a 0 12%,transparent 26%),radial-gradient(circle at 70% 36%,#ece8de 0 10%,transparent 24%),
-  radial-gradient(circle at 52% 72%,#e0a23a 0 9%,transparent 22%)}
-.orb.space{background:radial-gradient(circle at 50% 50%,#ece8de 0 10%,rgba(236,232,222,.2) 30%,transparent 55%),
-  radial-gradient(circle at 20% 24%,rgba(224,162,58,.9) 0 5%,transparent 9%),radial-gradient(circle at 80% 70%,rgba(224,162,58,.9) 0 4%,transparent 8%)}
-.card h2{margin:0;font-size:19px;font-weight:600}
-.card h2 a{color:var(--fg);text-decoration:none}
-.card h2 a::after{content:"";position:absolute;inset:0;border-radius:var(--r-lg)}
-.card p{margin:6px 0 0;color:var(--mut);font-size:15px}
-.more{position:relative;z-index:1;margin:12px 0 0;font-size:14px;color:var(--dim)}
-.more a{text-decoration:none;border-bottom:1px solid rgba(224,162,58,.35)}
-.note{margin:28px 0 0;padding:14px 16px;border:1px solid var(--line-soft);border-radius:var(--r-md);background:var(--surface-hi);
-  color:var(--mut);font-size:15px}
-footer{margin:32px 0 0;color:var(--dim);font-size:14px}
-:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
-@media (prefers-reduced-motion:reduce){.card{transition:none}.card:hover{transform:none}}
-</style>
+<!-- No home page: the address opens straight into the orb. Query and hash are kept, so shared links still work. -->
+<script>location.replace('handport/live.html' + location.search + location.hash);</script>
+<meta http-equiv="refresh" content="0; url=handport/live.html">
+<style>html,body{margin:0;height:100%;background:#1d1d1b;color:#ece8de;font:16px/1.5 system-ui,-apple-system,sans-serif}a{color:#e0a23a}p{padding:24px}</style>
 </head>
 <body>
-<main>
-  <header>
-    <h1>Live Holy Grail</h1>
-    <p class="lede">Particle orbs you can play with live, in your browser. It works on phones and on desktops with WebGL2.</p>
-  </header>
-
-  <ul class="cards">
-    <li class="card">
-      <div class="orb one" aria-hidden="true"></div>
-      <h2><a href="handport/live.html">The orb, live</a></h2>
-      <p>One orb with a live control panel: size, speed, glow and spin for each layer. Turn on “Pair” for two orbs and the tether between them.</p>
-    </li>
-    <li class="card">
-      <div class="orb many" aria-hidden="true"></div>
-      <h2><a href="multi/live.html">Many orbs</a></h2>
-      <p>Several orbs on one canvas, each with its own colours and motion.</p>
-      <p class="more">Also: <a href="multi/live.html?orbs=kinds">three kinds</a> · <a href="multi/live.html?orbs=swarm">swarm</a></p>
-    </li>
-    <li class="card">
-      <div class="orb space" aria-hidden="true"></div>
-      <h2><a href="space/live.html">Bubbles in 3D</a></h2>
-      <p>Small bubbles that carry text or an image. Drag them around, then orbit and zoom the view.</p>
-    </li>
-  </ul>
-
-  <p class="note">Something not running on your phone? Open the <a href="diag.html">phone check</a>. It shows what your phone's graphics support. Nothing is sent anywhere.</p>
-
-  <footer>A study of “Entangled” by Bjørn Staal (fxhash VERTEX 2024). Credits and licences: <a href="NOTICE.md">NOTICE</a>.</footer>
-</main>
+<noscript><p><a href="handport/live.html">Open the orb</a>. A study of “Entangled” by Bjørn Staal (fxhash VERTEX 2024). Credits and licences: <a href="NOTICE.md">NOTICE</a>. More pages: <a href="about.html">about</a>.</p></noscript>
 </body>
 </html>
