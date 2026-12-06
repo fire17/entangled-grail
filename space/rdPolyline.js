@@ -17,6 +17,16 @@ import { GPUComputationRenderer } from './gpgpu.js';
 import { ReactionDiffusionPass } from './reactionDiffusion.js';
 import { mapRange, benchmarkFrom, benchmarkTo } from './util.js';
 import { features } from './features.js';
+// ?diag=1 only: probe the tracer readback (phone crash 2026-12-06, Adreno 750: empty polyline → TypeError in state 5)
+const DIAG = new URLSearchParams(location.search).get('diag') === '1';
+/** Deterministic fallback path when the tracer readback yields no usable points: a pole-to-pole spherical spiral at the tracer's
+ *  radius (200), already in path order. Pure math (no RNG), so it never touches the iteration's random streams. */
+function fallbackSpiral(THREE, n = 2000, turns = 24, r = 200) {
+	const out = [];
+	for (let k = 0; k < n; k++) { const t = (k + .5) / n, th = Math.PI * t, ph = 2 * Math.PI * turns * t;
+		out.push(new THREE.Vector3(r * Math.sin(th) * Math.cos(ph), r * Math.cos(th), r * Math.sin(th) * Math.sin(ph))); }
+	return out;
+}
 const THREE = window.THREE;
 
 const TRACER_W = 100, TRACER_H = 100;
@@ -34,6 +44,7 @@ export class RDPolyline {
 	#done = false; #state; #frame; #rdSteps; #scale; #progression; #renderer; #scene; #rd; #tracer; #initTex; #accVar; #velInitTex; #velVar;
 	#posInitTex; #posVar; #xyzInitTex; #xyzVar; #points; #rawPoints; #polyline; #line; #loaded; #localStore; #numVerts; #id; #rdParams; #saveLocal;
 	#tracerStep; #debug; #F;
+	#retried = false; #fallback = false; #diag = ''; // empty-readback guard + ?diag=1 probe text
 	/** featureSet: optional — another iteration's features (live exact morph); default = this page's (original behaviour) */
 	constructor(renderer, scene, id, rdParams, numVerts, useLocal = false, debug = false, featureSet = null) {
 		this.#F = featureSet || features;
@@ -138,6 +149,13 @@ export class RDPolyline {
 				this.#renderer.readRenderTargetPixels(rt, 0, 0, TRACER_W, TRACER_H, px);
 				this.#rawPoints = [];
 				for (let k = 0; k < N; k += 4) if (px[k + 3] > .1) this.#rawPoints.push(new THREE.Vector3(px[k], px[k + 1], px[k + 2], px[k + 3]));
+				if (DIAG) this.#probe(rt, px, rdStepsTotal);
+				// GUARD (always on, acts ONLY when the readback produced no point: on working devices this code path is untouched).
+				// The original then pushed `undefined` in state 3, simplify returned [], and state 5 threw (bundle L1266, same weakness).
+				if (0 == this.#rawPoints.length) {
+					if (!this.#retried) { benchmarkTo('copy pixels'); return this.#retryTracer('tracer readback gave 0 points', time); }
+					this.#useFallback('tracer readback gave 0 points twice');
+				}
 				benchmarkTo('copy pixels'); benchmarkFrom('reorder');
 				this.#polyline = [];
 				this.#state = 3;
@@ -177,6 +195,15 @@ export class RDPolyline {
 					}
 				}
 				benchmarkTo('simplify');
+				if (DIAG) this.#diagLine(`simplify: ${out.length} vertices from ${this.#polyline.length} ordered points (tol ${tol})`);
+				// GUARD: simplify only emits a vertex when a point lies farther than `tol` from the current anchor. Zero/one raw point, or
+				// many points all within `tol` of the first (a tracer collapsed to one spot) give [] → state 5 threw; one vertex gives a
+				// degenerate line. So: fewer than 2 vertices → retry the tracer once, then the deterministic fallback path.
+				if (out.length < 2 && !this.#fallback) {
+					const why = `simplify produced ${out.length} vertices from ${this.#polyline.length} ordered points`;
+					if (!this.#retried) return this.#retryTracer(why, time);
+					this.#useFallback(why + ' (after a retry)'); this.#state = 3; return this.#afterCompute(time);
+				}
 				this.#polyline = out;
 				this.#state = 5;
 			} else if (5 == this.#state) {
@@ -208,14 +235,65 @@ export class RDPolyline {
 				if (!this.#done) { if (this.#saveLocal) this.#saveToLocal(); benchmarkTo('total'); this.#state = 8; }
 				this.#done = true;
 			}
-			if (this.#debug) {
-				if (this.#line) { this.#line.rotation.y = .5 * time; this.#line.position.x = 250; this.#line.position.y = 500; }
-				if (this.#points) { this.#points.rotation.y = .5 * time; this.#points.position.x = 250; this.#points.position.y = 500; }
-			}
-			this.#points.material.uniforms.posTex = { value: this.#tracer.getCurrentRenderTarget(this.#xyzVar).texture };
-			this.#points.material.uniforms.frame = { value: this.#frame };
+			this.#afterCompute(time);
+			return;
 		}
 		this.#frame++;
+	}
+	/** end of compute() (moved verbatim so the guard's early returns run it too): debug transforms + tracer points uniforms + frame */
+	#afterCompute(time) {
+		if (this.#debug) {
+			if (this.#line) { this.#line.rotation.y = .5 * time; this.#line.position.x = 250; this.#line.position.y = 500; }
+			if (this.#points) { this.#points.rotation.y = .5 * time; this.#points.position.x = 250; this.#points.position.y = 500; }
+		}
+		this.#points.material.uniforms.posTex = { value: this.#tracer.getCurrentRenderTarget(this.#xyzVar).texture };
+		this.#points.material.uniforms.frame = { value: this.#frame };
+		this.#frame++;
+	}
+	/** GUARD: run the tracer once more from step 0 (frame uniform restarts at 0 → polarPos re-seeds via its frame==0 branch) */
+	#retryTracer(why, time) {
+		this.#retried = true; this.#tracerStep = 0; this.#state = 1; this.#polyline = [];
+		console.warn(`[rdPolyline] ${why}; retrying the tracer once`);
+		this.#diagLine(`RETRY: ${why}`);
+		benchmarkFrom('particle sim');
+		return this.#afterCompute(time);
+	}
+	#diagLine(l) { this.#diag += (this.#diag ? '\n' : '') + l; }
+	/** GUARD fallback: replace the (empty) tracer result with the deterministic spiral; ordering + simplify + redivide then run as usual */
+	#useFallback(why) {
+		this.#fallback = true;
+		this.#rawPoints = fallbackSpiral(THREE); this.#polyline = [];
+		console.warn(`[rdPolyline] ${why}; using the deterministic fallback path (${this.#rawPoints.length} points) so the orb can form`);
+		this.#diagLine(`FALLBACK: ${why}`);
+	}
+	/** ?diag=1 only: what the tracer readback looked like (decides between 'field empty' and 'readback returns zeros') */
+	#probe(rt, px, rdStepsTotal) {
+		try {
+			const gl = this.#renderer.getContext();
+			let aMin = Infinity, aMax = -Infinity, nonFinite = 0, nonZero = 0;
+			for (let k = 0; k < px.length; k++) { const v = px[k]; if (!Number.isFinite(v)) nonFinite++; else if (v !== 0) nonZero++; if ((k & 3) === 3 && Number.isFinite(v)) { if (v < aMin) aMin = v; if (v > aMax) aMax = v; } }
+			// read format/type with the tracer target bound (three binds it inside readRenderTargetPixels; bind it again here)
+			const prev = this.#renderer.getRenderTarget(); this.#renderer.setRenderTarget(rt);
+			const fmt = gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_FORMAT), typ = gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_TYPE);
+			// 3x3 sample of the RD field (g channel drives the tracer) at the centre ± 1/4
+			const rdRt = this.#rd.getPrevTarget(), rdW = rdRt.width, rdH = rdRt.height, s = new Float32Array(4), samp = [];
+			for (const fy of [.25, .5, .75]) for (const fx of [.25, .5, .75]) { this.#renderer.readRenderTargetPixels(rdRt, Math.floor(fx * rdW), Math.floor(fy * rdH), 1, 1, s); samp.push(`${s[0].toFixed(3)}/${s[1].toFixed(3)}`); }
+			this.#renderer.setRenderTarget(prev);
+			// bounding box of the raw points (a collapsed tracer shows up as a tiny box with a full point count)
+			const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+			for (const q of this.#rawPoints) { const c = [q.x, q.y, q.z]; for (let i = 0; i < 3; i++) { if (c[i] < lo[i]) lo[i] = c[i]; if (c[i] > hi[i]) hi[i] = c[i]; } }
+			const bbox = this.#rawPoints.length ? ['x', 'y', 'z'].map((a, i) => `${a} ${lo[i].toFixed(2)}..${hi[i].toFixed(2)}`).join(' ') : 'n/a';
+			// the float precision the shaders actually got
+			const prec = sh => { const f = gl.getShaderPrecisionFormat(sh, gl.HIGH_FLOAT); return f ? `${f.rangeMin}/${f.rangeMax}/${f.precision}` : 'null'; };
+			const name = v => ({ 0x1908: 'RGBA', 0x1907: 'RGB', 0x1401: 'UNSIGNED_BYTE', 0x1406: 'FLOAT', 0x140B: 'HALF_FLOAT', 0x8D61: 'HALF_FLOAT_OES' }[v] || '0x' + Number(v).toString(16));
+			const line = `tracer readback${this.#retried ? ' (retry)' : ''}: points(a>.1) ${this.#rawPoints.length}/10000  nonzero ${nonZero}/${px.length}  nonfinite ${nonFinite}  alpha min ${aMin.toFixed(4)} max ${aMax.toFixed(4)}`
+				+ `\n  rd ${this.#rdSteps}/${Math.round(rdStepsTotal)} scale ${this.#scale} progression ${this.#progression}  tracerStep ${this.#tracerStep}`
+				+ `\n  target type ${rt.texture.type === THREE.FloatType ? 'Float32' : rt.texture.type}  read fmt/type ${name(fmt)}/${name(typ)}  glErr ${gl.getError()}`
+				+ `\n  bbox ${bbox}`
+				+ `\n  HIGH_FLOAT rangeMin/rangeMax/precision frag ${prec(gl.FRAGMENT_SHADER)} vert ${prec(gl.VERTEX_SHADER)}`
+				+ `\n  RD r/g 3x3 ${samp.join(' ')}`;
+			this.#diagLine(line); console.warn('[rdPolyline diag] ' + line);
+		} catch (e) { this.#diagLine('probe error: ' + e.message); }
 	}
 	#saveToLocal() {
 		let s = localStorage.getItem('raPolylines');
@@ -233,6 +311,9 @@ export class RDPolyline {
 		console.log('no local version with right id');
 	}
 	isDone() { return this.#done; }
+	/** read-only preload progress for the ?diag=1 overlay (no side effects) + the readback probe text + fallback flag */
+	get progress() { return { state: this.#state, rdSteps: this.#rdSteps, tracerStep: this.#tracerStep, rawPoints: this.#rawPoints ? this.#rawPoints.length : 0,
+		polyline: this.#polyline ? this.#polyline.length : 0, fallback: this.#fallback, diag: this.#diag }; }
 	getPolylineVertices() { return this.#polyline; }
 	renderDebug() { this.#rd.renderToScreen(); }
 	getPoints() { return this.#points; }

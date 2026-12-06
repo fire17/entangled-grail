@@ -74,7 +74,7 @@ if (DIAG) {   // installed at import time, before boot, so early errors are caug
 // `progress` getter ({ state, rdSteps, tracerStep, rawPoints }), the stage is shown too.
 function preloadLine(S, pre, now) {
 	const nav = s => (s / 1000).toFixed(1) + 's';   // performance.now() counts from navigation start
-	const stage = (() => { try { const g = S.rdPolyline && S.rdPolyline.progress; return g ? ` stage ${g.state} rd ${g.rdSteps} tracer ${g.tracerStep} toOrder ${g.rawPoints} ordered ${g.polyline ?? '–'}` : ''; } catch { return ''; } })();
+	const stage = (() => { try { const g = S.rdPolyline && S.rdPolyline.progress; return g ? ` stage ${g.state} rd ${g.rdSteps} tracer ${g.tracerStep} toOrder ${g.rawPoints} ordered ${g.polyline ?? '–'}${g.fallback ? '  FALLBACK PATH' : ''}${g.diag ? '\n' + g.diag : ''}` : ''; } catch { return ''; } })();
 	if (pre.doneAt === null) {
 		const secs = pre.tStart ? (now - pre.tStart) / 1000 : 0, simF = (S.frame ?? 0) - (pre.simAtStart ?? 0);
 		return `PRELOADING for ${secs.toFixed(1)}s (since nav ${nav(now)})  sim frames ${simF} (${secs ? (simF / secs).toFixed(1) : '–'}/s)${stage}`;
