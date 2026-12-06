@@ -160,7 +160,8 @@ function boot() { // Bt
 		root = new THREE.Object3D(); scene.add(root);
 		renderer.domElement.setAttribute('id', 'scene');
 		document.body.appendChild(renderer.domElement);
-		installPhoneGuards(renderer.domElement, () => S.rafCount, () => S); // phone: context-loss notice + restart, float check, ?diag=1 (no pixel change)
+		if (window.__LHG_ERR) window.__LHG_ERR.boot(renderer, () => S); // error log: shader errors + preload watchdog (no pixel change)
+		try { installPhoneGuards(renderer.domElement, () => S.rafCount, () => S); } catch (err) { if (window.__LHG_ERR) window.__LHG_ERR.part('phone', err); } // phone: context-loss notice + restart, float check, ?diag=1 (no pixel change)
 		// line web (continues L)
 		web = packLineWeb(buildLineWeb(L, features));
 		// RD polyline preload
@@ -195,10 +196,10 @@ function boot() { // Bt
 			};
 		}
 		S.booted = true;
-		window.__LHG_VIEW = installView({ S, getRenderer: () => renderer, getRoot: () => root, getCamera: () => camera, getPoints: () => points, getLines: () => lines,
-			clockFrame: () => (window.__LHG && typeof window.__LHG.frame === 'number' ? window.__LHG.frame : S.frame) }); // VIEW: orbit/pan/zoom, mouse + touch (inert until used)
-		installApi({ S, features, motionParams, get renderer() { return renderer; }, get root() { return root; }, get sim() { return sim; }, get comp() { return comp; }, get points() { return points; }, get lines() { return lines; }, get multi() { return multi; } });
-		if (q.panel == '1') import('./panel.js').then(m => m.installPanel(window.LHG)).then(() => import('./orbsPanel.js')).then(m => m.installOrbsPanel(window.LHG)); // manual control overlay (DOM only; absent by default)
+		try { window.__LHG_VIEW = installView({ S, getRenderer: () => renderer, getRoot: () => root, getCamera: () => camera, getPoints: () => points, getLines: () => lines,
+			clockFrame: () => (window.__LHG && typeof window.__LHG.frame === 'number' ? window.__LHG.frame : S.frame) }); } catch (err) { if (window.__LHG_ERR) window.__LHG_ERR.part('view', err); } // VIEW: orbit/pan/zoom, mouse + touch (inert until used)
+		try { installApi({ S, features, motionParams, get renderer() { return renderer; }, get root() { return root; }, get sim() { return sim; }, get comp() { return comp; }, get points() { return points; }, get lines() { return lines; }, get multi() { return multi; } }); } catch (err) { if (window.__LHG_ERR) window.__LHG_ERR.part('api', err); }
+		if (q.panel == '1') import('./panel.js').then(m => m.installPanel(window.LHG)).then(() => import('./orbsPanel.js')).then(m => m.installOrbsPanel(window.LHG)).catch(err => { if (window.__LHG_ERR) window.__LHG_ERR.part('panel', err); }); // manual control overlay (DOM only; absent by default)
 	}, 480 + 40 * Math.random());
 }
 
@@ -441,7 +442,9 @@ function rafLoop() { // ea
 		updateUnpaired();
 	}
 	if (S.rafCount >= 30) {
-		if (!(S.fps > 80 && S.rafCount % 2 == 0)) update();
+		if (!(S.fps > 80 && S.rafCount % 2 == 0)) {
+			try { update(); } catch (err) { if (!window.__LHG_ERR) throw err; window.__LHG_ERR.frame(err); try { renderer.setRenderTarget(null); } catch (e2) {} } // contained: the loop keeps running
+		}
 		if (S.saveShot) renderer.domElement.toBlob(blob => { S.saveShot = false; downloadBlob(blob, 'face_' + S.frame.toString().padStart(3, '0') + '.png'); next(); });
 		else next();
 	} else if (29 == S.rafCount) { S.measuredFps = S.fps; console.log('measuredFps', S.measuredFps); next(); }
@@ -479,7 +482,7 @@ document.addEventListener('visibilitychange', () => { if (!('hidden' == document
 if (document.readyState === 'complete') { if ('hidden' != document.visibilityState) boot(); }
 else window.onload = () => { if ('hidden' != document.visibilityState) boot(); };
 // key P loads the control panel on demand (DOM overlay only; the canvas is unaffected)
-document.addEventListener('keydown', e => { if (e.code === 'KeyP' && window.LHG && !document.getElementById('lhg-panel')) import('./panel.js').then(m => m.installPanel(window.LHG)).then(() => import('./orbsPanel.js')).then(m => m.installOrbsPanel(window.LHG)); });
+document.addEventListener('keydown', e => { if (e.code === 'KeyP' && window.LHG && !document.getElementById('lhg-panel')) import('./panel.js').then(m => m.installPanel(window.LHG)).then(() => import('./orbsPanel.js')).then(m => m.installOrbsPanel(window.LHG)).catch(err => { if (window.__LHG_ERR) window.__LHG_ERR.part('panel', err); }); });
 document.addEventListener('keydown', e => {
 	if ('Space' == e.code) S.paused = !S.paused;
 	else if ('KeyD' == e.code) { S.debugView = !S.debugView; console.log(S.debugView); }
