@@ -28,7 +28,7 @@ const tickLabel = s => (s === 1 ? '1x' : String(s).replace(/^0\./, '.'));
 const CSS = `
 #lhg-dilation{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:10000;box-sizing:border-box;
  display:grid;grid-template-columns:auto auto minmax(80px,1fr) auto auto auto;grid-template-areas:"lbl dn trk up val rst";align-items:center;gap:6px;
- width:min(520px,calc(100vw - 2 * var(--lhg-toggle-w, 96px) - 48px));padding:6px 10px 4px;border-radius:var(--lhg-radius);background:var(--lhg-bg);border:1px solid var(--lhg-line);
+ width:min(520px,calc(100vw - 150px));padding:6px 10px 4px;border-radius:var(--lhg-radius);background:var(--lhg-bg);border:1px solid var(--lhg-line);
  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 6px 24px rgba(0,0,0,.35);
  font:var(--lhg-fs)/1.2 var(--lhg-font);color:var(--lhg-fg);touch-action:none;user-select:none;-webkit-user-select:none}
 #lhg-dilation .lbl{grid-area:lbl;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;color:var(--lhg-fg-dim);letter-spacing:.02em}
@@ -51,7 +51,7 @@ const CSS = `
 #lhg-dilation button.fine:active,#lhg-dilation button.rst:active{background:var(--lhg-accent-soft)}
 #lhg-dilation button:focus{outline:none}#lhg-dilation button:focus-visible{box-shadow:0 0 0 2px var(--lhg-accent)}
 #lhg-dilation .dn{grid-area:dn}#lhg-dilation .up{grid-area:up}#lhg-dilation .rst{grid-area:rst;color:var(--lhg-tick-home)}
-@media (max-width:480px){#lhg-dilation{left:10px;transform:none;width:calc(100vw - 32px - var(--lhg-toggle-w, 96px));padding:4px 8px 2px;gap:0 4px;
+@media (max-width:480px){#lhg-dilation{left:10px;transform:none;width:calc(100vw - 132px);padding:4px 8px 2px;gap:0 4px;
  grid-template-columns:minmax(0,1fr) auto auto auto;grid-template-areas:"lbl dn val up" "trk trk trk trk"}
  #lhg-dilation .lbl{font-size:var(--lhg-fs-sm)}#lhg-dilation .val{min-width:3.1em;text-align:center}#lhg-dilation .rst{display:none}}
 `;
@@ -68,10 +68,6 @@ export function installDilation(LHG) {
 		'</div></div><button type="button" class="fine up" title="faster (fine step)" aria-label="faster">+</button>' +
 		'<span class="val" aria-live="polite"></span><button type="button" class="rst" title="back to 1x" aria-label="reset to 1x">1</button>';
 	document.body.appendChild(box);
-	// --lhg-dock on :root = the bottom strip the bar takes (viewport bottom → bar top), so the control panel ends above it.
-	// Written when the bar's size changes (ResizeObserver) and on viewport resize: never per frame.
-	const dock = () => document.documentElement.style.setProperty('--lhg-dock', Math.ceil(innerHeight - box.getBoundingClientRect().top) + 'px');
-	dock(); if (typeof ResizeObserver === 'function') new ResizeObserver(dock).observe(box); addEventListener('resize', dock, { passive: true });
 	const inp = box.querySelector('input'), val = box.querySelector('.val'), btn = box.querySelector('button[aria-label="reset to 1x"]'), ticks = [...box.querySelectorAll('.tk')];
 	// The original piece's (dormant) mouse controller listens on window and calls preventDefault() on EVERY mousemove; a range
 	// input's mouse drag is cancelled by that (touch works, it uses a different path). Stop mouse moves from leaving the bar so
