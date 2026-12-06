@@ -177,8 +177,8 @@ export function createParticleSim(renderer, features, L, motionParams, s) {
 	v.polarAcc.freeAll = true; v.polarVel.freeAll = true;
 	const err = g.init();
 	if (null !== err) console.error(err);
-	// opt-in (?fused=1): the six live passes as one or two MRT passes; identical values (each pass reads only the previous step)
-	if (new URLSearchParams(location.search).get('fused') === '1') {
+	// default (?fused=0 turns it off): the six live passes as one or two MRT passes; identical values (each pass reads only the previous step)
+	if (new URLSearchParams(location.search).get('fused') !== '0') {
 		const grp = [v.positionTarget, v.color, v.position, v.position2, v.acc, v.vel];
 		g.fused = createFusedSim(renderer, grp, { size: SIM_SIZE, depVars: [...grp, v.polarPos] }); // null on any preflight failure → the six separate passes
 	}

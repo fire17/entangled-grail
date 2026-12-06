@@ -84,10 +84,10 @@ function preloadLine(S, pre, now) {
 	const postSecs = (now - pre.postT0) / 1000, postF = (S.frame ?? 0) - pre.postSim0;
 	return `preload DONE at nav+${nav(pre.doneAt)} (sim frame ${pre.doneFrame}; took ${preSecs.toFixed(1)}s / ${preF} frames = ${preSecs ? (preF / preSecs).toFixed(1) : '–'}/s)  after: ${postSecs ? (postF / postSecs).toFixed(1) : '–'}/s${stage}`;
 }
-// fused sim step (opt-in ?fused=1): which path ran on this device: off / ON n pass(es), max outputs m / FALLBACK (why)
+// fused sim step (default; ?fused=0 off): which path ran on this device: off / ON n pass(es), max outputs m / FALLBACK (why)
 function fusedLine() {
 	const f = fusedStatus;
-	if (f.state === 'off') return 'fused off (add ?fused=1 to try it)';
+	if (f.state === 'off') return 'fused off (?fused=0: the six separate passes)';
 	if (f.state === 'on') return `fused ON: ${f.passes} pass${f.passes > 1 ? 'es (4+2 split)' : ' (all 6 outputs)'}, max draw buffers ${f.maxOut}`;
 	return `fused ${f.state.toUpperCase()}: ${f.why} → the separate passes run`;
 }

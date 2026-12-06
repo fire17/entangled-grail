@@ -1,4 +1,4 @@
-// Fused particle step (opt-in, ?fused=1): the six live sim passes (positionTarget, color, position, position2, acc, vel) run as
+// Fused particle step (on by default; ?fused=0 turns it off): the six live sim passes (positionTarget, color, position, position2, acc, vel) run as
 // ONE or TWO full-screen passes that write several render targets at once (WebGL2 MRT).
 // Why this is legal: in GPUComputationRenderer.compute() every pass reads its dependencies from the CURRENT ping-pong targets
 // (the previous step) and writes the NEXT one, and each reads only its own texel. So the six are independent per step and
@@ -8,7 +8,7 @@
 // whenever a source shader text changes (live recompiles), and every source material's uniform values are copied in each step
 // (the page replaces uniform objects every frame).
 // Saves: per step 6 passes → 1–2, and each previous-state texel is fetched once per pass instead of once per reading pass.
-// Default (no ?fused=1): nothing here runs.
+// With ?fused=0 nothing here runs (the six separate passes, the original path).
 // © Bjørn Staal, "Entangled" (fxhash VERTEX 2024) — this file is derived from it, see NOTICE.md
 import { glsl } from './shaders/index.js';
 const THREE = window.THREE;
@@ -41,7 +41,7 @@ const declNames = c => {          // names declared by a top-level chunk (unifor
 export const fusedStatus = { state: 'off', passes: 0, maxOut: 0, why: '' };
 
 /**
- * Opt-in fused step with a SAFETY PREFLIGHT, run before anything of the normal path is touched:
+ * Fused step with a SAFETY PREFLIGHT, run before anything of the normal path is touched:
  * MRT targets are created and checked for framebuffer completeness, the fused program(s) compiled and linked, and one probe step
  * rendered into scratch targets; any GL error, incomplete framebuffer or exception → the MRT targets are disposed and null is
  * returned, so the caller keeps the six separate passes for the whole visit. Only after the preflight passes are the variables'
