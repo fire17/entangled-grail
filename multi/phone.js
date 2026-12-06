@@ -147,10 +147,11 @@ function installDiagOverlay(canvas, getFrames, getState, p) {
 (function touchShell() {
 	const st = document.createElement('style');
 	st.textContent = `html,body{touch-action:manipulation;overscroll-behavior:none}
-@media (max-width:640px){#lhg-panel{left:8px!important;right:8px!important;top:auto!important;bottom:60px!important;width:auto!important;max-height:58vh!important;font-size:14px!important;line-height:1.45!important;padding:10px 12px!important}
+@media (max-width:640px){#lhg-panel{left:8px!important;right:8px!important;top:auto!important;bottom:calc(max(var(--lhg-dock, 0px), 56px) + 8px)!important;width:auto!important;max-height:min(58vh, calc(100vh - 20px - max(var(--lhg-dock, 0px), 56px)))!important;font-size:14px!important;line-height:1.45!important;padding:10px 12px!important}
 #lhg-panel .row{grid-template-columns:110px 1fr 52px!important;margin:6px 0!important}#lhg-panel summary{padding:6px 0!important}#lhg-panel button,#lhg-panel select,#lhg-panel input[type=number]{font-size:14px!important;padding:4px 8px!important}#lhg-panel input[type=range]{height:24px!important}}
-#lhg-toggle{position:fixed;right:12px;bottom:12px;z-index:10001;font:15px system-ui,-apple-system,sans-serif;color:#ece8de;background:rgba(18,18,22,.88);
-border:1px solid rgba(255,255,255,.22);border-radius:20px;padding:9px 16px;display:none}`;
+#lhg-toggle{position:fixed;right:12px;bottom:12px;z-index:10001;box-sizing:border-box;width:var(--lhg-toggle-w, 96px);height:40px;padding:0;text-align:center;
+font:15px system-ui,-apple-system,sans-serif;color:#ece8de;background:rgba(18,18,22,.88);border:1px solid rgba(255,255,255,.22);border-radius:20px;display:none}
+@media (pointer:coarse){#lhg-toggle{height:44px;border-radius:22px}}`;
 	document.head.appendChild(st);
 	document.addEventListener('gesturestart', e => e.preventDefault()); // iOS Safari ignores user-scalable=no; this stops the page pinch-zoom
 	let btn = null, seen = false;
@@ -162,7 +163,7 @@ border:1px solid rgba(255,255,255,.22);border-radius:20px;padding:9px 16px;displ
 		}
 		if (!seen) { seen = true; p.classList.add('hidden'); }   // closed by default on every width
 		btn.style.display = 'block';
-		btn.textContent = p.classList.contains('hidden') ? 'Controls' : 'Hide controls';
+		btn.textContent = p.classList.contains('hidden') ? 'Controls' : 'Close';   // fixed-width button (the bar leaves room for it)
 	}, 300);
 	setTimeout(() => { if (!seen) clearInterval(iv); }, 120000);
 })();
