@@ -337,7 +337,7 @@ function update() { // Zt — one simulation + render frame
 			const dt = 1 / 60;
 			console.log('is preview, internalTime: ' + S.time + ', frame: ' + S.frame, ', delta: ' + dt, 'isPreLoading', S.isPreLoading);
 			S.time += dt;
-		} else { const raw = secondsSinceMidnight(); S.lastRawTime = raw; S.time = S.overrides.time ? S.overrides.time(raw) : raw; } // LHG hook (identity when unset)
+		} else { const raw = S.subRaw ?? secondsSinceMidnight(); S.lastRawTime = raw; S.time = S.overrides.time ? S.overrides.time(raw) : raw; } // LHG hook (identity when unset)
 		sim.gpu.compute();
 	}
 	if (fpsLabel) fpsLabel.innerText = 'fps: ' + S.fps + ': ' + S.frame;
@@ -413,7 +413,7 @@ function update() { // Zt — one simulation + render frame
 	lines.material.uniforms.sphereRadius = { value: radius };
 
 	if (0 == S.isPreLoading && S.frame > S.preloadStoppedFrame + 400 && !S.previewTriggered && !S.previewTriggered) { console.log('trigger preview'); fx.preview(); S.previewTriggered = true; }
-	if ((isPreview() && -1 != S.preloadStoppedFrame && S.frame > S.preloadStoppedFrame + 290) || (!isPreview() && !S.paused)) {
+	if (!S.noRender && ((isPreview() && -1 != S.preloadStoppedFrame && S.frame > S.preloadStoppedFrame + 290) || (!isPreview() && !S.paused))) {
 		if (isPreview()) console.log('rendering');
 		if (S.viewBeforeRender) S.viewBeforeRender(radius); // VIEW hook: root view transform + attached layers (absent at the default view)
 		const prev = renderer.getRenderTarget();
@@ -464,7 +464,15 @@ function rafLoop() { // ea
 	}
 	if (S.rafCount >= 30) {
 		if (!(S.fps > 80 && S.rafCount % 2 == 0)) {
-			try { update(); } catch (err) { if (!window.__LHG_ERR) throw err; window.__LHG_ERR.frame(err); try { renderer.setRenderTarget(null); } catch (e2) {} } // contained: the loop keeps running
+			// lever F: k physics steps per displayed frame (k = 1 = the original path). Sub-steps get the wall clock interpolated between
+			// the previous update and now, advance S.frame, and skip the draw; only the last step renders.
+			try { const k = S.paused || isPreview() ? 1 : GOV.steps(S.overrides.timeSpeed ?? 1, !!S.isPreLoading);
+				if (k === 1) update();
+				else { const r1 = secondsSinceMidnight(), r0 = S.lastRawTime ?? r1;
+					for (let i = 1; i <= k; i++) { S.subRaw = r0 + (r1 - r0) * i / k; S.noRender = i < k; update(); }
+					S.subRaw = undefined; S.noRender = false; }
+			} catch (err) { S.subRaw = undefined; S.noRender = false; // a throw inside a sub-step must not leave the draw switched off or the clock pinned
+				 if (!window.__LHG_ERR) throw err; window.__LHG_ERR.frame(err); try { renderer.setRenderTarget(null); } catch (e2) {} } // contained: the loop keeps running
 		}
 		if (S.saveShot) renderer.domElement.toBlob(blob => { S.saveShot = false; downloadBlob(blob, 'face_' + S.frame.toString().padStart(3, '0') + '.png'); next(); });
 		else next();

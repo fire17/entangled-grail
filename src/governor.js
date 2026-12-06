@@ -10,6 +10,13 @@ const LEVELS = [
 	// steps), the orb forms over more frames; the frame no longer carries a burst of up to 250 tracer passes.
 	{ name: 'preload-slices', preload: { rdBatches: 1, tracerSteps: 25, orderMs: 4 } },
 ];
+// Lever F (steps per frame): the physics is per STEP (spring .01, damping .9, no dt) while its target moves on the wall clock,
+// so a device at 30 fps runs the spring at half the designed rate per second → more lag and overshoot. The intended look is
+// 60 physics steps per wall second × time.speed. k = floor(ideal + .3), ideal = 60 · speed · update interval, k >= 1; k = 1 at
+// 60 fps and speed 1 (today's path), and k = 1 below speed 1 unless the device is slow. Caps: 2 at speed <= 1, 4 above. The
+// measured interval includes the extra steps, so k is held by a floor: if the frame gets slower than F_FLOOR_MS while k > 1,
+// the cap drops by one (frame rate wins over the look). No steps are added during the preload (lever P handles that phase).
+const K_MAX = 4, K_MAX_SPEED1 = 2, F_FLOOR_MS = 40;
 const WINDOW = 30, SLOW = 1.18, FAST = 1.05, DOWN_AFTER = 2000, UP_AFTER = 5000, MIN_GAP = 3000;
 
 export function createGovernor({ pinned = false, targetMs = 1000 / 60 } = {}) {
@@ -18,6 +25,7 @@ export function createGovernor({ pinned = false, targetMs = 1000 / 60 } = {}) {
 	const forced = !off && q !== null && /^\d+$/.test(q) ? Math.min(+q, LEVELS.length - 1) : null;
 	let level = forced ?? 0, why = off ? (pinned ? 'idle (preview/headless)' : 'off (?gov=off)') : forced !== null ? 'forced (?gov=' + q + ')' : 'start';
 	const win = []; let last = 0, med = 0, slowSince = null, fastSince = null, lastChange = -1e9, lastUp = -1e9, upBlockedUntil = 0, backoff = 10000;
+	let kMax = K_MAX, k = 1, kDropAt = 0;
 	const median = () => { const s = [...win].sort((a, b) => a - b); return s[s.length >> 1]; };
 	function set(l, now, reason) { level = l; lastChange = now; slowSince = fastSince = null; win.length = 0; why = reason; }
 	return {
@@ -37,10 +45,18 @@ export function createGovernor({ pinned = false, targetMs = 1000 / 60 } = {}) {
 				lastUp = now; set(level - 1, now, `median ${med.toFixed(1)} ms < ${(targetMs * FAST).toFixed(1)} for ${UP_AFTER / 1000} s`);
 			}
 		},
+		/** physics steps for this displayed frame (1 = the original path); speed = time.speed (1 when unset) */
+		steps(speed = 1, preloading = false) {
+			if (off || !med || preloading || speed <= 1 && med < 1000 / 45) return (k = 1);
+			const interval = med < 12 ? 2 * med : med;                       // the original's >80 fps rule runs update() every 2nd rAF
+			const now = performance.now();
+			if (k > 1 && med > F_FLOOR_MS && kMax > 1 && now - kDropAt > MIN_GAP) { kMax--; kDropAt = now; why = `steps capped at ${kMax}: ${med.toFixed(1)} ms > ${F_FLOOR_MS}`; }
+			return (k = Math.max(1, Math.min(kMax, speed <= 1 ? K_MAX_SPEED1 : K_MAX, Math.floor(60 * speed * interval / 1000 + .3))));
+		},
 		get level() { return level; },
 		/** preload work caps for rdPolyline (null = the original per-frame budgets) */
 		preloadCap() { return LEVELS[level].preload || null; },
 		/** one line for the ?diag=1 meter */
-		line() { return `gov L${level} ${LEVELS[level].name}  frame ms ${med ? med.toFixed(1) : '–'} (target ${targetMs.toFixed(1)})  why ${why}`; },
+		line() { return `gov L${level} ${LEVELS[level].name}  steps ${k} (max ${kMax})  frame ms ${med ? med.toFixed(1) : '–'} (target ${targetMs.toFixed(1)})  why ${why}`; },
 	};
 }
