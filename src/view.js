@@ -80,6 +80,7 @@ export function installView(ctx) {
 		S.viewFrame = onFrame; S.viewBeforeRender = beforeRender;
 	}
 	function unhookIfIdle() {
+		if (hooked && !drag && !tweens.size && !pend.any) { let d = false; for (const [, f, rd] of URLK) if (rd(V[f]) !== urlLast[f]) { d = true; break; } if (d) { clearTimeout(urlTimer); urlWrite(); } }   // the default view clears v.* now, before the hooks go away
 		if (!hooked || pend.any || !isIdentity() || tweens.size || drag || extraFrame.length || extraRender.length || perspWasOn) return;
 		const root = ctx.getRoot(); if (!root.matrixAutoUpdate) return;
 		hooked = false; S.viewFrame = S.viewBeforeRender = undefined;
@@ -93,6 +94,7 @@ export function installView(ctx) {
 			tw.apply(tw.ease(k)); if (k >= 1) tweens.delete(key);
 		}
 		for (const fn of extraFrame) fn();
+		urlMaybeWrite();
 	}
 	const _vm = new THREE.Matrix4(), _pm = new THREE.Matrix4(), _a = new THREE.Matrix4(), _b = new THREE.Matrix4();
 	function beforeRender(radius) {
@@ -224,6 +226,39 @@ export function installView(ctx) {
 		queueMicrotask(unhookIfIdle);
 	};
 	window.addEventListener('pointerup', tEnd, { passive: true }); window.addEventListener('pointercancel', tEnd, { passive: true });
+
+	// ---- shareable URL (v.* keys; settings use s.* in src/urlstate.js): written with history.replaceState, debounced 300 ms
+	// after the view stops changing (never during a drag/pinch/tween), only non-default values; a link opened fresh applies them.
+	//   v.yaw v.pitch v.roll (deg, 1 decimal) · v.zoom (3 sig. digits) · v.px v.py (pan, CSS px, integers) · v.persp (2 decimals)
+	const r1 = x => Math.round(x * 10) / 10, rz = x => Number(x.toPrecision(3)), ri = x => Math.round(x), r2 = x => Math.round(x * 100) / 100;
+	const URLK = [['yaw', 'yaw', r1, 0], ['pitch', 'pitch', r1, 0], ['roll', 'roll', r1, 0], ['zoom', 'zoom', rz, 1], ['px', 'panX', ri, 0], ['py', 'panY', ri, 0], ['persp', 'persp', r2, 0]];
+	const urlLast = { yaw: 0, pitch: 0, roll: 0, zoom: 1, panX: 0, panY: 0, persp: 0 };
+	let urlTimer = 0;
+	function urlWrite() {
+		urlTimer = 0;
+		const p = new URLSearchParams(location.search);
+		for (const k of [...p.keys()]) if (k.startsWith('v.')) p.delete(k);
+		for (const [k, f, rd, def] of URLK) { const v = rd(V[f]); urlLast[f] = v; if (v !== def) p.set('v.' + k, String(v)); }
+		const qs = p.toString().replace(/%2F/gi, '/').replace(/%2C/gi, ',');
+		const url = location.pathname + (qs ? '?' + qs : '') + location.hash;
+		if (url !== location.pathname + location.search + location.hash) history.replaceState(history.state, '', url);
+	}
+	/** allocation-free per frame: compares rounded values with the last written ones; schedules a write once the view is still */
+	function urlMaybeWrite() {
+		if (drag || touches.size || tweens.size || pend.any) { if (urlTimer) { clearTimeout(urlTimer); urlTimer = 0; } return; }
+		let diff = false;
+		for (const [, f, rd] of URLK) if (rd(V[f]) !== urlLast[f]) { diff = true; break; }
+		if (!diff || urlTimer) return;
+		urlTimer = setTimeout(urlWrite, 300);
+	}
+	// apply a shared view once, at install (instant; hooks only if it is not the default)
+	{
+		const q = new URLSearchParams(location.search);
+		let any = false;
+		for (const [k, f, rd, def] of URLK) { const raw = q.get('v.' + k); if (raw === null || raw === '') continue; const n = Number(raw); if (!Number.isFinite(n)) continue;
+			V[f] = f === 'pitch' ? Math.max(-89, Math.min(89, n)) : f === 'zoom' ? Math.max(.2, Math.min(6, n)) : n; urlLast[f] = rd(V[f]); if (urlLast[f] !== def) any = true; }
+		if (any) hook();
+	}
 
 	const view = {
 		set, get, list, handles, isActive, project, unproject, pivot, rotation, viewMatrix, isIdentity, hook, unhookIfIdle,
