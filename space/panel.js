@@ -67,6 +67,9 @@ const CSS = `
 #lhg-panel .trk .tick{position:absolute;top:50%;left:calc(8px + (100% - 16px) * var(--t,0));width:2px;height:14px;margin:-7px 0 0 -1px;
  border-radius:1px;background:rgba(236,232,222,.55);pointer-events:none}
 #lhg-panel .row.changed label{color:#e0a23a}#lhg-panel .row.changed label::before{content:'\u25CF ';font-size:8px;vertical-align:1px}
+#lhg-panel .val.edit{cursor:text;border-radius:3px}#lhg-panel .val.edit:hover,#lhg-panel .val.edit:focus{background:rgba(255,255,255,.08);color:#ece8de;outline:none}
+#lhg-panel input.num{width:100%;box-sizing:border-box;text-align:right;padding:0 2px;-moz-appearance:textfield}
+#lhg-panel input.num::-webkit-inner-spin-button,#lhg-panel input.num::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 #lhg-panel .row.off{opacity:.35}#lhg-panel .note{color:#8a7d5a;font-size:10px;margin:2px 0 4px}
 `;
 
@@ -183,7 +186,7 @@ export function installPanel(LHG, { visible = true } = {}) {
 		root.addEventListener('dblclick', e => e.stopPropagation());
 	}
 	const hint = document.createElement('div'); hint.className = 'hint';
-	hint.textContent = 'P panel · ←/→ iteration · 1–9 scene · shift+1–9 save scene · double-click (double-tap) a slider = back to its default (tick)';
+	hint.textContent = 'P panel · ←/→ iteration · 1–9 scene · shift+1–9 save scene · double-click (double-tap) a slider = back to its default (tick) · click a value to type it · arrows step finely (shift ×10)';
 	root.appendChild(hint);
 	document.body.appendChild(root);
 
@@ -238,16 +241,54 @@ export function installPanel(LHG, { visible = true } = {}) {
 		const apply = () => { v.textContent = fmt(Number(inp.value)); set(p, Number(inp.value), recompile ? 0 : GLIDE); mark(); };
 		if (recompile) { inp.oninput = () => { v.textContent = fmt(Number(inp.value)); mark(); }; inp.onchange = apply; } else inp.oninput = apply;
 		const toDefault = () => { const d = defaultOf(p); if (!Number.isFinite(d) || inp.disabled) return; inp.value = String(d); apply(); };
-		r.addEventListener('dblclick', e => { e.preventDefault(); toDefault(); });
+		const onValue = e => e.target && e.target.closest && e.target.closest('.val, input.num');   // the readout / its field edit, never reset
+		r.addEventListener('dblclick', e => { if (onValue(e)) return; e.preventDefault(); toDefault(); });
 		// double-tap (touch / pen): two short taps within 300 ms, so the end of a drag followed by a tap does not count
 		let down = null, lastTap = -1e9;
 		r.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') down = { t: e.timeStamp, x: e.clientX, y: e.clientY }; }, { passive: true });
 		r.addEventListener('pointerup', e => {
-			if (e.pointerType === 'mouse' || !down) return;
+			if (e.pointerType === 'mouse' || !down || onValue(e)) { down = null; return; }
 			const tap = e.timeStamp - down.t < 250 && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 10; down = null;
 			if (!tap) { lastTap = -1e9; return; }
 			if (e.timeStamp - lastTap < 300) { lastTap = -1e9; toDefault(); } else lastTap = e.timeStamp;
 		}, { passive: true });
+		// exact value: click the readout to type a number (Enter applies, Esc or leaving the field cancels); clamped to the
+		// slider's range and to LHG.limits, so the field can never ask for more than the page allows
+		v.tabIndex = 0; v.classList.add('edit'); v.title = 'click to type an exact value';
+		const bounds = () => {
+			let lo = rng[0], hi = rng[1]; const L = LHG.limits && LHG.limits[p];
+			if (L && L.min !== undefined) lo = Math.max(lo, L.min); if (L && L.max !== undefined) hi = Math.min(hi, L.max);
+			return [lo, hi];
+		};
+		const editValue = () => {
+			if (inp.disabled || r.querySelector('input.num')) return;
+			const [lo, hi] = bounds();
+			const f = document.createElement('input'); f.type = 'number'; f.className = 'num'; f.min = String(lo); f.max = String(hi); f.step = 'any';
+			f.value = String(Number(Number(inp.value).toPrecision(6))); v.style.display = 'none'; r.appendChild(f); f.focus(); f.select();
+			let done = false;
+			const close = ok => {
+				if (done) return; done = true;
+				const x = Number(f.value);
+				if (ok && f.value.trim() !== '' && Number.isFinite(x)) { inp.value = String(Math.min(hi, Math.max(lo, x))); apply(); }
+				f.remove(); v.style.display = '';
+			};
+			f.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); close(true); } else if (e.key === 'Escape') { e.preventDefault(); close(false); } });
+			f.addEventListener('blur', () => close(false));
+		};
+		v.addEventListener('click', editValue);
+		v.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); editValue(); } });
+		// arrow keys on a focused slider: fine steps (1/200 of the range, shift = 1/20, alt = 1/2000); Home/End = range ends.
+		// Handled here so 'any'-step sliders move by a useful amount and the page's own arrow keys never see them.
+		inp.addEventListener('keydown', e => {
+			const k = e.key; if (!/^(Arrow(Left|Right|Up|Down)|Home|End|PageUp|PageDown)$/.test(k)) return;
+			e.preventDefault(); e.stopPropagation(); if (inp.disabled) return;
+			const span = rng[1] - rng[0], [lo, hi] = bounds();
+			const unit = rng[2] >= 1 ? rng[2] : span / (e.altKey ? 2000 : 200);
+			const d = (/Up|Right/.test(k) ? 1 : -1) * (/Page/.test(k) || e.shiftKey ? unit * 10 : unit);
+			let x = k === 'Home' ? lo : k === 'End' ? hi : Number(inp.value) + d;
+			if (rng[2] >= 1) x = Math.round(x / rng[2]) * rng[2];
+			inp.value = String(Math.min(hi, Math.max(lo, Number(x.toPrecision(10))))); apply();
+		});
 		mark();
 		refreshers.push(() => { const x = Number(LHG.get(p)); if (Number.isFinite(x)) { inp.value = String(x); v.textContent = fmt(x); } mark(); });
 		return r;
