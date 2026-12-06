@@ -299,10 +299,13 @@ export function installApi(ctx) {
 	}
 	function setTimeHook() {
 		const sp = S.overrides.timeSpeed ?? 1, off = S.overrides.timeOffset ?? 0;
-		if (sp === 1 && off === 0) { delete S.overrides.time; delete S.timeBase; return; }
+		if (sp === 1 && off === 0) { delete S.overrides.time; delete S.timeBase; S.timeOffsetApplied = 0; return; } // back to the raw clock: nothing applied
 		// time(t) = t0 + (t - t0)·speed + offset, re-anchored on every change so speed changes don't jump
 		const prev = S.overrides.time, now = S.lastRawTime ?? 0, cur = prev ? prev(now) : now;
-		S.overrides.time = t => cur + (t - now) * sp + (off - (S.timeOffsetApplied ?? 0));
+		// capture the offset step NOW: the closure used to read S.timeOffsetApplied after the next line had set it to `off`,
+		// so (off − applied) was always 0 and time.offset never moved the clock
+		const delta = off - (S.timeOffsetApplied ?? 0);
+		S.overrides.time = t => cur + (t - now) * sp + delta;
 		S.timeOffsetApplied = off;
 	}
 	function setRadiusHook() {
