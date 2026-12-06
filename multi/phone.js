@@ -8,6 +8,7 @@
 //    black canvas; OES_texture_float_linear missing → a small note (the walkers' path samples a float texture linearly).
 //  • ?diag=1 → an on-screen panel: renderer, MAX_TEXTURE_SIZE, float support, DPR, canvas backing size, frame time, losses.
 //    Off by default; nothing is sent anywhere.
+import { fusedStatus } from '../src/fusedSim.js';
 const KEY = 'lhg-ctxloss';
 const css = 'position:fixed;left:50%;transform:translateX(-50%);z-index:20000;color:#ece8de;font:16px/1.45 system-ui,-apple-system,sans-serif;' +
 	'background:rgba(12,12,14,.9);border:1px solid rgba(255,255,255,.15);border-radius:12px;padding:14px 18px;text-align:center;max-width:min(92vw,380px)';
@@ -83,6 +84,13 @@ function preloadLine(S, pre, now) {
 	const postSecs = (now - pre.postT0) / 1000, postF = (S.frame ?? 0) - pre.postSim0;
 	return `preload DONE at nav+${nav(pre.doneAt)} (sim frame ${pre.doneFrame}; took ${preSecs.toFixed(1)}s / ${preF} frames = ${preSecs ? (preF / preSecs).toFixed(1) : '–'}/s)  after: ${postSecs ? (postF / postSecs).toFixed(1) : '–'}/s${stage}`;
 }
+// fused sim step (opt-in ?fused=1): which path ran on this device: off / ON n pass(es), max outputs m / FALLBACK (why)
+function fusedLine() {
+	const f = fusedStatus;
+	if (f.state === 'off') return 'fused off (add ?fused=1 to try it)';
+	if (f.state === 'on') return `fused ON: ${f.passes} pass${f.passes > 1 ? 'es (4+2 split)' : ' (all 6 outputs)'}, max draw buffers ${f.maxOut}`;
+	return `fused ${f.state.toUpperCase()}: ${f.why} → the separate passes run`;
+}
 function installDiagOverlay(canvas, getFrames, getState, p) {
 	canvas.addEventListener('webglcontextlost', () => diagEvents.push(`${stamp()} webglcontextlost`));
 	canvas.addEventListener('webglcontextrestored', () => diagEvents.push(`${stamp()} webglcontextrestored`));
@@ -118,6 +126,7 @@ function installDiagOverlay(canvas, getFrames, getState, p) {
 			`measuredFps ${S.measuredFps ? S.measuredFps.toFixed(1) : '– (set at rAF call 29)'}   fps now ${S.fps ? S.fps.toFixed(1) : '–'}   skip rule ${S.fps > 80 ? 'ACTIVE (every 2nd frame skipped)' : 'off'}`,
 			preloadLine(S, preload, now),
 			S.gov ? S.gov.line() : 'gov n/a',
+			fusedLine(),
 			`paused ${!!S.paused}`,
 			`dpr ${devicePixelRatio}  canvas ${size}  css ${canvas.style.width}×${canvas.style.height}  canvas resizes ${resizes}  window resize events ${winResizes}`,
 			`maxTex ${p.maxTex}  float target ${p.floatTarget ? 'ok' : 'NO'}  float linear ${p.linear ? 'yes' : 'NO'}  gl.getError ${glErr}`,

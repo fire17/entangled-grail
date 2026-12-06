@@ -12,6 +12,7 @@ const THREE = window.THREE;
 export class GPUComputationRenderer {
 	constructor(sizeX, sizeY, renderer) {
 		this.variables = [];
+		this.fused = null;
 		this.currentTextureIndex = 0;
 		let dataType = THREE.FloatType;
 		const scene = new THREE.Scene();
@@ -73,10 +74,12 @@ export class GPUComputationRenderer {
 		this.compute = function () {
 			const currentTextureIndex = this.currentTextureIndex;
 			const nextTextureIndex = 0 === this.currentTextureIndex ? 1 : 0;
+			const fused = this.fused; // opt-in fused step (src/fusedSim.js, ?fused=1); null = the original per-variable passes
 			for (let i = 0, il = this.variables.length; i < il; i++) {
 				const variable = this.variables[i];
 				// EFF: a frozen variable holds the same texels in BOTH ping-pong targets, so whichever index readers bind, they read the
 				// value its pass would have written again. Skipping the pass is then bit-identical.
+				if (fused && fused.has(variable)) continue;
 				if (variable.frozenAfter >= 0 && this.computeCount >= variable.frozenAfter) {
 					// EFF2a: once frozen, free what nobody can read any more. A variable marked `freeAll` (read only by other frozen
 					// variables) gives back both targets; otherwise both ping-pong slots point at the SAME target (both held identical
@@ -97,6 +100,7 @@ export class GPUComputationRenderer {
 				}
 				this.doRenderTarget(variable.material, variable.renderTargets[nextTextureIndex]);
 			}
+			if (fused) fused.compute(currentTextureIndex, nextTextureIndex);
 			this.currentTextureIndex = nextTextureIndex;
 			this.computeCount++;
 		};
