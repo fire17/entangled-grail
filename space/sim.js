@@ -163,6 +163,11 @@ export function createParticleSim(renderer, features, L, motionParams, s) {
 	g.setVariableDependencies(v.position2, [v.positionTarget, v.position, v.acc, v.vel]);
 	g.setVariableDependencies(v.positionTarget, [v.position, v.acc, v.vel, v.polarPos]);
 	g.setVariableDependencies(v.color, [v.positionTarget]);
+	// EFF: the polar sim is static after its init. polarAcc writes a literal vec3(0) (sim/polarAcc.frag), so polarVel = (prev + 0)·.9
+	// stays exactly 0 from its zero start, and polarPos = prev + 0 after the frame==0 hash init. The `frame` uniform lags compute by one
+	// update, so the hash init runs on computes 1 and 2 (filling BOTH ping-pong targets with the same hash). From compute 3 on, every
+	// pass rewrites identical bits. Freezing after 4 computes (margin) leaves texturePolarPos bit-identical: 3 of 9 passes saved.
+	for (const pv of [v.polarAcc, v.polarVel, v.polarPos]) pv.frozenAfter = 4;
 	const err = g.init();
 	if (null !== err) console.error(err);
 	return { gpu: g, vars: v };

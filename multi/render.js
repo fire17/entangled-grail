@@ -13,17 +13,20 @@ const THREE = window.THREE;
 /** 1.5M point sprites reading the sim textures by gl_VertexID */
 export function createPoints(simW, simH, numParticles) {
 	const geo = new THREE.BufferGeometry();
-	const arr = [];
-	for (let k = 0; k < numParticles; k++) arr.push(0, 0, 0);
-	geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(arr), 3));
+	geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(numParticles * 3), 3)); // EFF: same zeros, no 4.5M-element JS array
 	const tex = new THREE.Texture();
 	const uniforms = THREE.UniformsUtils.merge([THREE.ShaderLib.phong.uniforms,
 		{ offset: new THREE.Vector3() }, { sphereRadius: { value: 200 } }, { diffuse: { value: new THREE.Color(16777215) } },
 		{ time: { value: 0 } }, { scale: { value: 1 } }, { pixR: { value: 1 } }, { nX: { value: simW } }, { nY: { value: simH } },
 		{ posTargetTex: { type: tex } }, { posTex: { type: tex } }, { accTex: { type: tex } }, { velTex: { type: tex } }, { colorTex: { type: tex } },
 		{ alpha: 1 }]);
-	const vert = glsl('render/points.vert', { CNOISE: lib.CNOISE, FBM: lib.FBM, HASH12: lib.HASH12, UV_FROM_INDEX: lib.UV_FROM_INDEX,
+	let vert = glsl('render/points.vert', { CNOISE: lib.CNOISE, FBM: lib.FBM, HASH12: lib.HASH12, UV_FROM_INDEX: lib.UV_FROM_INDEX,
 		TEXTURE2D_AT_INDEX: lib.TEXTURE2D_AT_INDEX, NX: simW.toPrecision(5), NY: simH.toPrecision(5) });
+	// EFF: drop the dead fetches. vAcc/vVel are written but never read by the fragment shader; posTex was fetched twice for the
+	// same uv. One posTex fetch feeds both vPosTarget and vPos (same texel, same bits). Each anchor must match once.
+	for (const [a, b] of [['vPosTarget = texture2D(posTex, uv);\nvPos = texture2D(posTex, uv).xyz;', 'vPosTarget = texture2D(posTex, uv);\nvPos = vPosTarget.xyz;'],
+		['vAcc = texture2D(accTex, uv).xyz;', 'vAcc = vec3(0.0);'], ['vVel = texture2D(velTex, uv).xyz;', 'vVel = vec3(0.0);']]) {
+		if (vert.split(a).length !== 2) throw new Error('points.vert eff anchor: ' + a.slice(0, 40)); vert = vert.replace(a, b); }
 	let frag = THREE.ShaderLib.points.fragmentShader;
 	frag = frag.replace('#include <common>', glsl('render/points.common.inc', { CNOISE: lib.CNOISE, HASH12: lib.HASH12 }));
 	frag = frag.replace('#include <fog_fragment>', glsl('render/points.fog.inc'));
@@ -36,9 +39,7 @@ export function createPoints(simW, simH, numParticles) {
 /** 7500 segments between particle i2 and i2+5 (skips long ones) — the thin straight-line web */
 export function createLineSegments(simW, simH, posTex, velTex, colorTex) {
 	const geo = new THREE.BufferGeometry();
-	const arr = [];
-	for (let k = 0; k < 15e3; k++) arr.push(0, 0, 0);
-	geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(arr), 3));
+	geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(15e3 * 3), 3)); // EFF: same zeros
 	const mat = new THREE.ShaderMaterial({
 		uniforms: { time: { value: 1 }, posTex: { value: posTex }, velTex: { value: velTex }, colorTex: { value: colorTex }, alpha: { value: 0 }, sphereRadius: { value: 200 } },
 		vertexShader: glsl('render/lines.vert', { NX: simW.toPrecision(5), NY: simH.toPrecision(5) }),
