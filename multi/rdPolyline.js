@@ -19,12 +19,13 @@ import { mapRange, benchmarkFrom, benchmarkTo } from './util.js';
 import { features } from './features.js';
 // ?diag=1 only: probe the tracer readback (phone crash 2026-12-06, Adreno 750: empty polyline → TypeError in state 5)
 const DIAG = new URLSearchParams(location.search).get('diag') === '1';
-/** Deterministic fallback path when the tracer readback yields no usable points: a pole-to-pole spherical spiral at the tracer's
- *  radius (200), already in path order. Pure math (no RNG), so it never touches the iteration's random streams. */
-function fallbackSpiral(THREE, n = 2000, turns = 24, r = 200) {
-	const out = [];
-	for (let k = 0; k < n; k++) { const t = (k + .5) / n, th = Math.PI * t, ph = 2 * Math.PI * turns * t;
-		out.push(new THREE.Vector3(r * Math.sin(th) * Math.cos(ph), r * Math.cos(th), r * Math.sin(th) * Math.sin(ph))); }
+/** Deterministic fallback point set when the tracer readback yields no usable points: an even golden-angle (Fibonacci) sphere at
+ *  the tracer's radius (200). The usual nearest-neighbour ordering + simplify then build the path from it, so it wanders over the
+ *  sphere instead of the visible latitude bands a regular spiral gives. Pure math (no RNG): the iteration's random streams stay untouched. */
+function fallbackSpiral(THREE, n = 2000, r = 200) {
+	const out = [], ga = Math.PI * (3 - Math.sqrt(5));
+	for (let k = 0; k < n; k++) { const y = 1 - 2 * (k + .5) / n, rr = Math.sqrt(1 - y * y), ph = ga * k;
+		out.push(new THREE.Vector3(r * rr * Math.cos(ph), r * y, r * rr * Math.sin(ph))); }
 	return out;
 }
 const THREE = window.THREE;
