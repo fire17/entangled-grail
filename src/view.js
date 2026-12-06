@@ -124,6 +124,8 @@ export function installView(ctx) {
 		tweens.set('v:' + key, { start: ctx.clockFrame(), dur, ease, apply(e) { V[key] = from + (to - from) * e; } });
 	}
 	function set(path, value, opts = {}) {
+		if (typeof path !== 'string') return { ok: false, error: 'path must be a string' };
+		if (opts === null || typeof opts !== 'object') opts = {};
 		try {
 			let m;
 			if (path === 'view.reset') { for (const [k, d] of Object.entries(DEFAULTS)) if (V[k] !== d || tweens.has('v:' + k)) tweenNum(k, d, opts); return { ok: true, path, kind: 'view' }; }
@@ -142,7 +144,8 @@ export function installView(ctx) {
 			return { ok: false, error: 'unknown path: ' + path };
 		} catch (e) { return { ok: false, error: String(e && e.message || e) }; }
 	}
-	function get(path) { const m = path.match(/^view\.(.+)$/); if (!m || !KEYS[m[1]]) return undefined; const k = KEYS[m[1]]; return V[k] ?? pivot()[k === 'cx' ? 'x' : 'y']; }
+	/** get() with no path → the whole view state as a copy {yaw,pitch,roll,zoom,panX,panY,persp,cx,cy}; non-string → undefined */
+	function get(path) { if (path === undefined) return { ...V }; if (typeof path !== 'string') return undefined; const m = path.match(/^view\.(.+)$/); if (!m || !KEYS[m[1]]) return undefined; const k = KEYS[m[1]]; return V[k] ?? pivot()[k === 'cx' ? 'x' : 'y']; }
 	function list() {
 		const out = [], U = (path, value, extra = {}) => out.push({ path, kind: 'view', value, ...extra });
 		for (const k of ['yaw', 'pitch', 'roll']) U('view.' + k, V[k], { min: k === 'pitch' ? -89 : -180, max: k === 'pitch' ? 89 : 180, note: 'degrees' });
@@ -150,7 +153,7 @@ export function installView(ctx) {
 		U('view.persp', V.persp, { min: 0, max: 1, note: '0 = orthographic (original)' }); U('view.reset', null);
 		return out;
 	}
-	const handles = p => /^view(\.|$)/.test(p);
+	const handles = p => typeof p === 'string' && /^view(\.|$)/.test(p);
 	const isActive = () => hooked;
 
 	// ---- input
