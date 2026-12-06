@@ -1,0 +1,146 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phone check</title>
+<style>:root{--bg:#111;--fg:#ece8de;--mut:#a39e92;--acc:#e0a23a;--bad:#ff6b6b;--ok:#5cc46f;--line:#2a2824}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:18px/1.5 system-ui,-apple-system,sans-serif}
+main{max-width:760px;margin:0 auto;padding:20px 16px 48px}h1{font-size:26px;margin:0 0 6px}p{color:var(--mut);margin:0 0 14px}
+#run{display:block;width:100%;font:600 20px system-ui,sans-serif;color:#111;background:var(--acc);border:0;border-radius:12px;padding:14px;margin:10px 0}
+#copy{display:block;width:100%;font:600 18px system-ui,sans-serif;color:var(--acc);background:none;border:2px solid var(--acc);border-radius:12px;padding:12px;margin:10px 0}
+.r{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}.k{color:var(--mut);flex:1 1 50%}
+.v{flex:1 1 50%;text-align:right;word-break:break-word;font-variant-numeric:tabular-nums}.ok{color:var(--ok)}.bad{color:var(--bad)}
+h2{font-size:18px;margin:22px 0 4px;color:var(--acc)}#log{font:14px/1.45 ui-monospace,Menlo,monospace;color:var(--mut);white-space:pre-wrap}
+canvas#fps{width:100%;height:60px;display:block;margin-top:8px;border-radius:8px}</style></head>
+<body><main>
+<h1>Phone check</h1>
+<p>What this phone's graphics can do, measured here. Nothing is sent anywhere: press <b>Copy results</b> and paste them into a message.</p>
+<button id="run">Run the tests (about 10 s)</button>
+<button id="copy">Copy results</button>
+<h2>Device</h2><div id="dev"></div>
+<h2>Graphics</h2><div id="gfx"></div>
+<h2>Memory: the orb's 18 simulation targets</h2><div id="mem"><div class="r"><span class="k">not run yet</span><span class="v">press the button</span></div></div>
+<h2>Frame rate (5 s, trivial scene)</h2><div id="fr"><div class="r"><span class="k">not run yet</span><span class="v"></span></div></div>
+<canvas id="fps" width="600" height="60"></canvas>
+<h2>Context events</h2><div id="log">none</div>
+</main>
+<script>
+// On-screen only. Every number is read from this device; nothing leaves the page.
+const R = [];                         // [section, key, value] for "Copy results"
+const t0 = performance.now(), ts = () => ((performance.now() - t0) / 1000).toFixed(2) + ' s';
+function row(sec, k, v, cls = '') {
+	R.push([sec, k, String(v)]);
+	const d = document.createElement('div'); d.className = 'r';
+	d.innerHTML = `<span class="k"></span><span class="v ${cls}"></span>`; d.children[0].textContent = k; d.children[1].textContent = v;
+	document.getElementById(sec).appendChild(d);
+}
+function clear(sec) { document.getElementById(sec).innerHTML = ''; for (let i = R.length - 1; i >= 0; i--) if (R[i][0] === sec) R.splice(i, 1); }
+let logged = false;
+function log(s) { const el = document.getElementById('log'); if (!logged) { el.textContent = ''; logged = true; } el.textContent += `${ts()}  ${s}\n`; R.push(['log', ts(), s]); }
+
+// ---- device ----
+row('dev', 'devicePixelRatio', devicePixelRatio);
+row('dev', 'screen (CSS px)', `${screen.width} × ${screen.height}`);
+row('dev', 'window (CSS px)', `${innerWidth} × ${innerHeight}`);
+row('dev', 'canvas backing size the orb would use', `${Math.round(innerWidth * devicePixelRatio)} × ${Math.round(innerHeight * devicePixelRatio)} px`);
+row('dev', 'deviceMemory (GB)', navigator.deviceMemory ?? 'not exposed (Safari never exposes it)');
+row('dev', 'browser', navigator.userAgent);
+
+// ---- graphics caps (one context, then released) ----
+const caps = {};
+(function () {
+	const c = document.createElement('canvas'), gl = c.getContext('webgl2');
+	if (!gl) { row('gfx', 'WebGL2', 'NOT available (the orb needs it)', 'bad'); caps.webgl2 = false; return; }
+	caps.webgl2 = true; row('gfx', 'WebGL2', 'yes', 'ok');
+	const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+	row('gfx', 'renderer', dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+	row('gfx', 'vendor', dbg ? gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR));
+	const mts = gl.getParameter(gl.MAX_TEXTURE_SIZE); row('gfx', 'MAX_TEXTURE_SIZE (orb needs 1225)', mts, mts >= 1225 ? 'ok' : 'bad');
+	row('gfx', 'MAX_DRAW_BUFFERS', gl.getParameter(gl.MAX_DRAW_BUFFERS));
+	row('gfx', 'MAX_RENDERBUFFER_SIZE', gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
+	row('gfx', 'MAX_SAMPLES (antialiasing)', gl.getParameter(gl.MAX_SAMPLES));
+	const hp = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT); row('gfx', 'fragment highp float', hp && hp.precision > 0 ? `yes (${hp.precision}-bit mantissa)` : 'NO', hp && hp.precision > 0 ? 'ok' : 'bad');
+	for (const [e, why, need] of [
+		['EXT_color_buffer_float', 'render into 32-bit float textures (the whole simulation)', true],
+		['EXT_color_buffer_half_float', 'render into 16-bit float textures', false],
+		['OES_texture_float_linear', 'smooth sampling of float textures (the walkers\' path uses it)', true],
+		['EXT_float_blend', 'blending into float targets (not used by the orb)', false]]) {
+		const has = !!gl.getExtension(e); caps[e] = has;
+		row('gfx', e, `${has ? 'yes' : 'NO'}: ${why}`, has ? 'ok' : (need ? 'bad' : ''));
+	}
+	// one 1225² RGBA32F target, exactly like one simulation variable
+	gl.getExtension('EXT_color_buffer_float');
+	const tx = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tx);
+	gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 1225, 1225, 0, gl.RGBA, gl.FLOAT, null);
+	const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tx, 0);
+	const st = gl.checkFramebufferStatus(gl.FRAMEBUFFER), ok = st === gl.FRAMEBUFFER_COMPLETE;
+	row('gfx', 'one 1225² RGBA32F target (checkFramebufferStatus)', ok ? 'COMPLETE' : `INCOMPLETE (0x${st.toString(16)})`, ok ? 'ok' : 'bad');
+	gl.deleteFramebuffer(fb); gl.deleteTexture(tx);
+	gl.getExtension('WEBGL_lose_context')?.loseContext();
+})();
+
+// ---- tests ----
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function memTest() {
+	clear('mem');
+	const c = document.createElement('canvas'), gl = c.getContext('webgl2');
+	if (!gl) return row('mem', 'result', 'no WebGL2', 'bad');
+	gl.getExtension('EXT_color_buffer_float');
+	let lost = false;
+	let released = false; // the test frees its own context at the end; that loss is ours, not the device's
+	c.addEventListener('webglcontextlost', e => { e.preventDefault(); if (released) return; lost = true; log('memory test: webglcontextlost (the device dropped the graphics)'); });
+	c.addEventListener('webglcontextrestored', () => log('memory test: webglcontextrestored'));
+	const held = []; let ok = 0, why = '';
+	for (let k = 0; k < 18; k++) {
+		if (lost || gl.isContextLost()) { why = 'context lost'; break; }
+		const tx = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tx);
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 1225, 1225, 0, gl.RGBA, gl.FLOAT, null);
+		const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tx, 0);
+		const st = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+		if (st !== gl.FRAMEBUFFER_COMPLETE) { why = `target ${k + 1} incomplete (0x${st.toString(16)})`; gl.deleteFramebuffer(fb); gl.deleteTexture(tx); break; }
+		// draw into it so the driver really commits the memory, then read one pixel back
+		gl.viewport(0, 0, 1225, 1225); gl.clearColor(k + 1, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+		const px = new Float32Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, px);
+		const err = gl.getError();
+		if (err || px[0] !== k + 1) { why = `target ${k + 1}: ${err ? 'glError 0x' + err.toString(16) : 'read back ' + px[0] + ' instead of ' + (k + 1)}`; held.push([fb, tx]); break; }
+		held.push([fb, tx]); ok++;
+		await sleep(30);
+	}
+	const mib = (ok * 1225 * 1225 * 16 / 1048576).toFixed(0);
+	row('mem', 'targets that worked', `${ok} of 18  (${mib} MiB)`, ok === 18 ? 'ok' : 'bad');
+	row('mem', 'stopped because', ok === 18 ? 'all 18 succeeded' : why || 'unknown', ok === 18 ? 'ok' : 'bad');
+	for (const [fb, tx] of held) { gl.deleteFramebuffer(fb); gl.deleteTexture(tx); }
+	released = true; gl.getExtension('WEBGL_lose_context')?.loseContext();
+}
+async function fpsTest() {
+	clear('fr');
+	const c = document.getElementById('fps'), gl = c.getContext('webgl2');
+	if (!gl) return row('fr', 'result', 'no WebGL2', 'bad');
+	c.addEventListener('webglcontextlost', e => { e.preventDefault(); log('frame test: webglcontextlost'); });
+	c.addEventListener('webglcontextrestored', () => log('frame test: webglcontextrestored'));
+	const times = [];
+	await new Promise(done => {
+		let last = performance.now(); const end = last + 5000;
+		const f = now => {
+			times.push(now - last); last = now;
+			const h = (now / 2000) % 1; gl.clearColor(h, .3, 1 - h, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+			if (now < end) requestAnimationFrame(f); else done();
+		};
+		requestAnimationFrame(f);
+	});
+	times.shift();
+	const s = [...times].sort((a, b) => a - b), avg = times.reduce((a, b) => a + b, 0) / times.length;
+	row('fr', 'frames in 5 s', times.length);
+	row('fr', 'average frame time', `${avg.toFixed(2)} ms  (${(1000 / avg).toFixed(1)} fps)`);
+	row('fr', 'slowest 5% of frames', `${s[Math.floor(s.length * .95)].toFixed(2)} ms`);
+	row('fr', 'longest frame', `${s[s.length - 1].toFixed(1)} ms`);
+}
+document.getElementById('run').onclick = async e => {
+	e.target.disabled = true; e.target.textContent = 'Running…';
+	try { await memTest(); await fpsTest(); } catch (err) { log('error: ' + err.message); }
+	e.target.disabled = false; e.target.textContent = 'Run the tests again';
+};
+document.getElementById('copy').onclick = async e => {
+	const txt = 'Phone check\n' + R.map(([s, k, v]) => `[${s}] ${k}: ${v}`).join('\n');
+	try { await navigator.clipboard.writeText(txt); e.target.textContent = 'Copied'; }
+	catch { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); e.target.textContent = 'Copied'; }
+	setTimeout(() => (e.target.textContent = 'Copy results'), 2000);
+};
+</script></body></html>
