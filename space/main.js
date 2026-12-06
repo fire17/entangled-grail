@@ -47,7 +47,9 @@ new class {
 	_up() { this._isMouseDown = false; }
 	_move(e) {
 		if (this._isMouseDown) { const d = { x: e.pageX - this._prevMousePos.x, y: e.pageY - this._prevMousePos.y }; this._prevMousePos = { x: e.pageX, y: e.pageY }; this._rotVel.x = d.y / 200; this._rotVel.y = d.x / 200; }
-		e.preventDefault();
+		// never cancel moves over the page's own controls (range thumbs, panel, Time Dilation bar): preventDefault on mousemove
+		// stops a range input's mouse drag. Moves anywhere else (the canvas) keep the original behaviour.
+		if (!(e.target && e.target.closest && e.target.closest('input, select, textarea, button, #lhg-panel, #lhg-dilation'))) e.preventDefault();
 	}
 	_wheel(e) { this._posVel.z += e.deltaY / 5e3; e.preventDefault(); }
 }();
