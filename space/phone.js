@@ -117,6 +117,7 @@ function installDiagOverlay(canvas, getFrames, getState, p) {
 			`rAF calls ${raf} (${rafRate.toFixed(1)}/s)   sim frame ${S.frame ?? '–'} (${simRate.toFixed(1)}/s)`,
 			`measuredFps ${S.measuredFps ? S.measuredFps.toFixed(1) : '– (set at rAF call 29)'}   fps now ${S.fps ? S.fps.toFixed(1) : '–'}   skip rule ${S.fps > 80 ? 'ACTIVE (every 2nd frame skipped)' : 'off'}`,
 			preloadLine(S, preload, now),
+			S.gov ? S.gov.line() : 'gov n/a',
 			`paused ${!!S.paused}`,
 			`dpr ${devicePixelRatio}  canvas ${size}  css ${canvas.style.width}×${canvas.style.height}  canvas resizes ${resizes}  window resize events ${winResizes}`,
 			`maxTex ${p.maxTex}  float target ${p.floatTarget ? 'ok' : 'NO'}  float linear ${p.linear ? 'yes' : 'NO'}  gl.getError ${glErr}`,

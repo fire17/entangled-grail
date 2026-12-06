@@ -23,6 +23,7 @@ import { installPhoneGuards } from './phone.js';
 import { installView } from '../src/view.js';
 import { installUrlState } from '../src/urlstate.js';
 import { installDilation } from '../src/dilation.js';
+import { createGovernor } from '../src/governor.js';
 import { createMulti, MULTI } from './multi.js';
 const THREE = window.THREE;
 
@@ -63,6 +64,7 @@ window.matchMedia('only screen and (max-width: 1024px)').matches;
 const nowMs = () => new Date().getTime();                 // jt
 const secondsSinceMidnight = () => (nowMs() - midnight) / 1e3; // Yt
 const isPreview = () => fx.isPreview || isHeadless;       // Kt
+const GOV = createGovernor({ pinned: isPreview() }); // FPS governor: idle (level 0 = exact path) unless the device cannot hold 60 fps; ?gov=off pins it
 const DIAG_DEPTH = new URLSearchParams(location.search).get('diag') === '1'; // EFF2e diagnostic (off by default)
 
 /** the whole mutable state of the piece (original: ~60 module-level lets) */
@@ -74,7 +76,7 @@ const S = {
 	previewTriggered: false,                                 // Sn
 	compositeTime: 0,                                        // _n
 	time: secondsSinceMidnight(),                            // Vn
-	lastNow: 0, fps: 0, measuredFps: 0,                      // at, $n, Hn
+	gov: GOV, lastNow: 0, fps: 0, measuredFps: 0,                      // at, $n, Hn
 	frame: 0, rafCount: 0,                                   // ot, rt
 	canvasScale: 1,                                          // it
 	paused: false, isPreLoading: 1, preloadStoppedFrame: -1, // st, lt, ct
@@ -351,7 +353,7 @@ function update() { // Zt — one simulation + render frame
 		S.rdPolyTexSize = new THREE.Vector2(side, side);
 		S.numRdPolyVerts = verts.length;
 		S.polyUploaded = true;
-	} else if (S.rdDebug || !rdPolyline.isDone()) rdPolyline.compute(S.time);
+	} else if (S.rdDebug || !rdPolyline.isDone()) rdPolyline.compute(S.time, GOV.preloadCap());
 	if (S.windowingDisabled) I0.isPreLoading = I1.isPreLoading = S.isPreLoading;
 
 	let dist = 1e7;
@@ -455,6 +457,7 @@ function rafLoop() { // ea
 	const dt = (now - S.lastNow) / 1e3;
 	function next() { requestAnimationFrame(rafLoop); S.rafCount++; }
 	S.fps = 1 / dt; S.compositeTime += dt; S.lastNow = now;
+	if (!isPreview()) GOV.tick(performance.now());
 	if (!S.windowingDisabled) {
 		wm.update();
 		wm.getWindows().forEach(w => {

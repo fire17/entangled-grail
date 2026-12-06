@@ -113,7 +113,8 @@ export class RDPolyline {
 		this.#points = new THREE.Points(geo, mat);
 		if (this.#debug) this.#scene.add(this.#points);
 	}
-	compute(time) {
+	/** cap (FPS governor, null = original budgets): { rdBatches, tracerSteps, orderMs } per frame. Same steps → same polyline. */
+	compute(time, cap = null) {
 		if (this.#loaded) {
 			this.#polyline = [];
 			this.#loaded.poly.forEach(p => { this.#polyline.push(new THREE.Vector3(p.x, p.y, p.z)); });
@@ -124,7 +125,7 @@ export class RDPolyline {
 			if (-1 == this.#state) { benchmarkFrom('total'); benchmarkFrom('RD'); this.#state = 0; }
 			else if (0 == this.#state) {
 				let t = performance.now(), spent = 0;
-				for (; this.#rdSteps < rdStepsTotal && spent < .8;) {
+				for (let nb = 0; this.#rdSteps < rdStepsTotal && spent < .8 && !(cap && nb >= cap.rdBatches); nb++) {
 					const batch = rdStepsTotal <= 1 ? 1 : 20;
 					for (let k = 0; k < batch; k++) { this.#rd.render(); this.#rdSteps++; }
 					const now = performance.now();
@@ -133,7 +134,7 @@ export class RDPolyline {
 				if (this.#rdSteps >= rdStepsTotal) { this.#state = 1; benchmarkTo('RD'); benchmarkFrom('particle sim'); }
 			} else if (1 == this.#state) {
 				let t = performance.now(), spent = 0;
-				for (; this.#tracerStep < 250 && spent < 10;) {
+				for (let ns = 0; this.#tracerStep < 250 && spent < 10 && !(cap && ns >= cap.tracerSteps); ns++) {
 					this.#posVar.material.uniforms.frame = { value: this.#tracerStep };
 					this.#velVar.material.uniforms.frame = { value: this.#tracerStep };
 					this.#accVar.material.uniforms.frame = { value: this.#tracerStep };
@@ -177,7 +178,7 @@ export class RDPolyline {
 				else cur = this.#polyline[this.#polyline.length - 1];
 				Math.ceil(mapRange(this.#nAlive, 3e3, 0, 20, 250, true)); // unused
 				let t = Date.now(), spent = 0;
-				for (; this.#nAlive > 0 && spent < 10;) {
+				for (const lim = cap ? cap.orderMs : 10; this.#nAlive > 0 && spent < lim;) {
 					const cx = this.#cx, cy = this.#cy, cz = this.#cz, n = this.#nAlive;
 					let best = 1e7, bestK = 0;
 					for (let k = 0; k < n; k++) {
