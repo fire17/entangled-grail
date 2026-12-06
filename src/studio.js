@@ -47,7 +47,9 @@ const CSS = `
  #lhg-studio{left:50%;transform:translateX(-50%);bottom:calc(max(var(--lhg-dock, 0px), 56px) + 12px);width:min(560px,calc(100vw - 32px));
   border-radius:20px;padding:12px 14px 14px}
  #lhg-studio.closed{display:none}
- #lhg-studio .row .adv{margin-left:auto}}
+ #lhg-studio .row .adv{display:none}   /* with 8 chips the row scrolls: an Advanced pill at its end was clipped off the card */
+ #lhg-studio .more{display:flex;gap:8px;align-items:center;margin-top:10px}
+ #lhg-studio .more .hint{font-size:13px;color:var(--lhg-fg-faint)}}
 @media (max-width:640px){
  #lhg-studio{left:0;right:0;bottom:0;border-radius:20px 20px 0 0;border-width:1px 0 0;padding:0 16px calc(12px + env(safe-area-inset-bottom, 0px))}
  #lhg-studio .grab{display:block;width:100%;height:28px;margin:0;padding:0;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:none}
