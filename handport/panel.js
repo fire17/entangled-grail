@@ -6,6 +6,8 @@
 //   Shift+1–9 save the current look into that slot (kept in localStorage per browser).
 // © Bjørn Staal, "Entangled" (fxhash VERTEX 2024) — this file is derived from it, see NOTICE.md
 
+import { ensureUi } from '../src/ui.js';
+
 const GLIDE = 30; // frames (0.5 s) default transition for slider/colour changes
 const MOTION_TYPES = [['0', 'noise orbit'], ['1', 'polar drift'], ['2', 'RD walkers']];
 const CORE_TYPES = [['0', 'sphere'], ['1', 'icosahedron'], ['2', 'cube'], ['3', 'octahedron']];
@@ -45,38 +47,56 @@ const SECTIONS = [
 ];
 
 const CSS = `
-#lhg-panel{position:fixed;top:12px;right:12px;width:290px;max-height:calc(100vh - 24px);overflow:auto;z-index:10000;
- background:rgba(14,14,16,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);color:#cfcfcf;
- font:11px/1.35 "Courier New",monospace;border:1px solid rgba(255,255,255,.08);border-radius:6px;padding:8px 10px;user-select:none}
+#lhg-panel{position:fixed;top:12px;right:12px;width:320px;max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);overflow:auto;z-index:10000;
+ background:var(--lhg-bg);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:var(--lhg-fg);
+ font:var(--lhg-fs)/1.4 var(--lhg-font);font-variant-numeric:tabular-nums;border:1px solid var(--lhg-line);border-radius:var(--lhg-radius);
+ padding:10px 12px;box-shadow:0 8px 30px rgba(0,0,0,.35);overscroll-behavior:contain;user-select:none;-webkit-user-select:none}
 #lhg-panel.hidden{display:none}
-#lhg-panel h1{font-size:11px;margin:0 0 6px;font-weight:normal;letter-spacing:.08em;color:#fff;display:flex;justify-content:space-between}
-#lhg-panel details{border-top:1px solid rgba(255,255,255,.07);padding:4px 0}
-#lhg-panel summary{cursor:pointer;color:#e9e9e9;outline:none}
-#lhg-panel .row{display:grid;grid-template-columns:104px 1fr 44px;gap:6px;align-items:center;margin:3px 0}
-#lhg-panel .row label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#a9a9a9}
-#lhg-panel input[type=range]{width:100%;accent-color:#bbb;height:12px}
-#lhg-panel input[type=color]{width:100%;height:16px;border:0;padding:0;background:none}
-#lhg-panel select,#lhg-panel input[type=number],#lhg-panel button{background:rgba(255,255,255,.06);color:#ddd;border:1px solid rgba(255,255,255,.12);
- border-radius:3px;font:inherit;padding:1px 4px}
+#lhg-panel h1{font-size:var(--lhg-fs);margin:0 0 8px;font-weight:600;letter-spacing:.12em;color:var(--lhg-fg);display:flex;justify-content:space-between;align-items:center}
+#lhg-panel #lhg-x{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;color:var(--lhg-fg-dim);font-size:16px;font-weight:400}
+#lhg-panel #lhg-x:hover{background:rgba(255,255,255,.08);color:var(--lhg-fg)}
+#lhg-panel details{border-top:1px solid var(--lhg-line);padding:2px 0}
+#lhg-panel summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;min-height:30px;padding:4px 0;outline:none;
+ color:var(--lhg-fg-dim);font-size:var(--lhg-fs-sm);font-weight:600;letter-spacing:.1em;text-transform:uppercase}
+#lhg-panel summary::-webkit-details-marker{display:none}
+#lhg-panel summary::before{content:'';flex:none;width:6px;height:6px;margin:0 2px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+#lhg-panel details[open]>summary{color:var(--lhg-fg)}#lhg-panel details[open]>summary::before{transform:rotate(45deg)}
+#lhg-panel summary:focus-visible{color:var(--lhg-accent)}
+#lhg-panel summary span{flex:none}
+#lhg-panel summary .sub{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400;letter-spacing:0;text-transform:none;color:var(--lhg-fg-faint)}
+#lhg-panel .row{display:grid;grid-template-columns:minmax(80px,36%) 1fr 54px;gap:8px;align-items:center;min-height:var(--lhg-hit);margin:0}
+#lhg-panel .row label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--lhg-fg-dim)}
+#lhg-panel input[type=color]{width:100%;height:22px;border:1px solid var(--lhg-line);border-radius:6px;padding:0;background:none;cursor:pointer}
+#lhg-panel input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--lhg-accent);cursor:pointer}
+#lhg-panel select,#lhg-panel input[type=number],#lhg-panel button{background:rgba(255,255,255,.06);color:var(--lhg-fg);border:1px solid var(--lhg-line);
+ border-radius:6px;font:inherit;padding:3px 8px;min-height:26px}
 #lhg-panel button{cursor:pointer}#lhg-panel button:hover{background:rgba(255,255,255,.14)}
-#lhg-panel .val{text-align:right;color:#8d8d8d}
-#lhg-panel .bar{display:flex;gap:4px;flex-wrap:wrap;margin:4px 0}
-#lhg-panel .hint{color:#777;margin-top:6px}
+#lhg-panel button:focus-visible,#lhg-panel select:focus-visible,#lhg-panel input[type=number]:focus{outline:none;border-color:var(--lhg-accent);box-shadow:0 0 0 2px var(--lhg-accent-soft)}
+#lhg-panel .val{text-align:right;color:var(--lhg-fg-dim);padding:2px 4px}
+#lhg-panel .bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0 8px}
+#lhg-panel .hint{color:var(--lhg-fg-faint);font-size:var(--lhg-fs-sm);line-height:1.5;margin-top:8px}
 #lhg-panel .trk{position:relative;display:flex;align-items:center;min-width:0}
-#lhg-panel .trk input{position:relative;z-index:1}
-#lhg-panel .trk .tick{position:absolute;top:50%;left:calc(8px + (100% - 16px) * var(--t,0));width:2px;height:14px;margin:-7px 0 0 -1px;
- border-radius:1px;background:rgba(236,232,222,.55);pointer-events:none}
-#lhg-panel .row.changed label{color:#e0a23a}#lhg-panel .row.changed label::before{content:'\u25CF ';font-size:8px;vertical-align:1px}
-#lhg-panel .val.edit{cursor:text;border-radius:3px}#lhg-panel .val.edit:hover,#lhg-panel .val.edit:focus{background:rgba(255,255,255,.08);color:#ece8de;outline:none}
-#lhg-panel input.num{width:100%;box-sizing:border-box;text-align:right;padding:0 2px;-moz-appearance:textfield}
+#lhg-panel .trk input{position:relative;z-index:1;width:100%}
+#lhg-panel .trk .tick{position:absolute;top:50%;left:calc(var(--lhg-thumb) / 2 + (100% - var(--lhg-thumb)) * var(--t,0));width:2px;height:12px;margin:-6px 0 0 -1px;
+ border-radius:1px;background:var(--lhg-tick);pointer-events:none}
+#lhg-panel .row.changed label{color:var(--lhg-accent)}#lhg-panel .row.changed label::before{content:'● ';font-size:.7em;vertical-align:.15em}
+#lhg-panel .val.edit{cursor:text;border-radius:4px}#lhg-panel .val.edit:hover,#lhg-panel .val.edit:focus{background:rgba(255,255,255,.08);color:var(--lhg-fg);outline:none}
+#lhg-panel input.num{width:100%;box-sizing:border-box;text-align:right;padding:2px 4px;min-height:0;-moz-appearance:textfield}
 #lhg-panel input.num::-webkit-inner-spin-button,#lhg-panel input.num::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
-#lhg-panel .row.off{opacity:.35}#lhg-panel .note{color:#8a7d5a;font-size:10px;margin:2px 0 4px}
+#lhg-panel .row.off{opacity:.4;cursor:help}#lhg-panel .row.off input,#lhg-panel .row.off select{pointer-events:none}
+#lhg-panel .why{color:#d9b77a;font-size:var(--lhg-fs-sm);line-height:1.4;margin:-2px 0 6px;padding-left:2px}
+#lhg-panel .note{color:#c9a96e;font-size:var(--lhg-fs-sm);margin:2px 0 6px}
+@media (pointer:coarse){#lhg-panel{width:min(380px,calc(100vw - 24px))}
+ #lhg-panel select,#lhg-panel input[type=number],#lhg-panel button{min-height:var(--lhg-hit);padding:4px 12px}
+ #lhg-panel summary{min-height:var(--lhg-hit)}#lhg-panel #lhg-x{width:var(--lhg-hit);height:var(--lhg-hit)}
+ #lhg-panel input[type=checkbox]{width:22px;height:22px}#lhg-panel input[type=color]{height:32px}}
 `;
 
 const fmt = v => (typeof v === 'number' ? (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(3)) : String(v));
 
 export function installPanel(LHG, { visible = true } = {}) {
 	if (document.getElementById('lhg-panel')) return;
+	ensureUi();   // shared tokens (src/ui.js): type, colours, thumb and 44 px touch-target sizes
 	const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
 	const root = document.createElement('div'); root.id = 'lhg-panel'; if (!visible) root.classList.add('hidden');
 	const refreshers = [];
@@ -121,7 +141,7 @@ export function installPanel(LHG, { visible = true } = {}) {
 		det.innerHTML = `<summary>${title}</summary>`;
 		const note = document.createElement('div'); note.className = 'note'; note.style.display = 'none'; det.appendChild(note);
 		const rowsHere = [];
-		for (const it of items) { used.add(it.path); const row = control(it); if (row) { row.dataset.path = it.path; det.appendChild(row); rowsHere.push(row); } }
+		for (const it of items) { used.add(it.path); const row = control(it); if (row) { row.dataset.path = it.path; row.addEventListener('click', () => toggleWhy(row)); det.appendChild(row); rowsHere.push(row); } }
 		sectionState.push({ det, note, rows: rowsHere });
 		root.appendChild(det);
 	}
@@ -163,6 +183,20 @@ export function installPanel(LHG, { visible = true } = {}) {
 	hint.textContent = 'P panel · ←/→ iteration · 1–9 scene · shift+1–9 save scene · double-click (double-tap) a slider = back to its default (tick) · click a value to type it · arrows step finely (shift ×10)';
 	root.appendChild(hint);
 	document.body.appendChild(root);
+	// section headers: "Title (detail)" / "Title — detail" → a clear title plus a quieter detail line
+	for (const s of root.querySelectorAll('summary')) {
+		const m = s.textContent.match(/^(.*?)\s*(?:[—–]\s*(.+)|\((.+)\))$/); if (!m) continue;
+		const a = document.createElement('span'); a.textContent = m[1];
+		const b = document.createElement('span'); b.className = 'sub'; b.textContent = m[2] || m[3]; b.title = m[2] || m[3];
+		s.textContent = ''; s.append(a, b);
+	}
+	// a disabled row says why on tap/click (the reason LHG.applicable gives; tap again to hide)
+	function toggleWhy(row) {
+		const n = row.nextElementSibling;
+		if (n && n.classList.contains('why')) { n.remove(); return; }
+		if (!row.dataset.why) return;
+		const w = document.createElement('div'); w.className = 'why'; w.textContent = 'Inactive here: ' + row.dataset.why; row.after(w);
+	}
 
 	function row(label, input, val) {
 		const r = document.createElement('div'); r.className = 'row';
@@ -196,7 +230,7 @@ export function installPanel(LHG, { visible = true } = {}) {
 		}
 		const rng = RANGES[p] || (it.min !== undefined && it.max !== undefined ? [it.min, it.max, it.step || (it.max - it.min) / 200] : null);
 		if (!rng) return null;
-		const inp = document.createElement('input'); inp.type = 'range'; [inp.min, inp.max, inp.step] = rng.map(String);
+		const inp = document.createElement('input'); inp.type = 'range'; inp.className = 'lhg-range'; [inp.min, inp.max, inp.step] = rng.map(String);
 		if (rng[2] < 1) inp.step = 'any'; // fractional grids snapped exact values on display/touch (1.147 → 1.1, 0 → −0.0016)
 		const cur = Number(it.value ?? LHG.get(p)); inp.value = String(Number.isFinite(cur) ? cur : rng[0]);
 		if (Number.isFinite(cur)) seen.set(p, cur);
@@ -275,6 +309,8 @@ export function installPanel(LHG, { visible = true } = {}) {
 				const a = LHG.applicable(r.dataset.path);
 				r.classList.toggle('off', !a.active);
 				r.title = a.active ? r.dataset.path : r.dataset.path + ' — ' + a.reason;
+				r.dataset.why = a.active ? '' : a.reason;
+				if (a.active && r.nextElementSibling && r.nextElementSibling.classList.contains('why')) r.nextElementSibling.remove();
 				for (const el of r.querySelectorAll('input,select')) el.disabled = !a.active;
 				if (!a.active) { off++; reasons.add(a.reason); }
 			}
