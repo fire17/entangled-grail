@@ -114,7 +114,7 @@ export class RDPolyline {
 		this.#points = new THREE.Points(geo, mat);
 		if (this.#debug) this.#scene.add(this.#points);
 	}
-	/** cap (FPS governor, null = original budgets): { rdBatches, tracerSteps, orderMs } per frame. Same steps → same polyline. */
+	/** cap (FPS governor, null = original budgets): { rdBatches (null = no cap), tracerSteps, orderMs } per frame. Same steps → same polyline. */
 	compute(time, cap = null) {
 		if (this.#loaded) {
 			this.#polyline = [];
@@ -126,7 +126,7 @@ export class RDPolyline {
 			if (-1 == this.#state) { benchmarkFrom('total'); benchmarkFrom('RD'); this.#state = 0; }
 			else if (0 == this.#state) {
 				let t = performance.now(), spent = 0;
-				for (let nb = 0; this.#rdSteps < rdStepsTotal && spent < .8 && !(cap && nb >= cap.rdBatches); nb++) {
+				for (let nb = 0; this.#rdSteps < rdStepsTotal && spent < .8 && !(cap && cap.rdBatches != null && nb >= cap.rdBatches); nb++) {
 					const batch = rdStepsTotal <= 1 ? 1 : 20;
 					for (let k = 0; k < batch; k++) { this.#rd.render(); this.#rdSteps++; }
 					const now = performance.now();
