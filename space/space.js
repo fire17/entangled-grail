@@ -1,4 +1,4 @@
-// replica/space — BUBBLES + VIEW on the exact base. See space/DESIGN.md.
+// space — BUBBLES + VIEW on the exact base.
 // Nothing here runs until the first bubbles.* / view.* call or mouse drag: main.js hooks S.onSpace,
 // S.beforeRender, S.beforeComposite stay undefined, so the untouched page is the original code path.
 //
@@ -281,7 +281,7 @@ export function installSpace(ctx, clockFrame) {
 	// ---- geometry helpers (window CSS px; the sim works in the same units in a single window)
 	function offsetCss() { return S.windowingDisabled ? { x: 0, y: 0 } : { x: S.offsetCur.x - S.screenRect.x, y: S.offsetCur.y - S.screenRect.y }; }
 	function orbCentres() {
-		// multi/ (lhg-refactor 52d0e18) publishes S.orbs = [{id,x,y,r,vis}] in canvas CSS px; prefer it when present
+		// multi/ publishes S.orbs = [{id,x,y,r,vis}] in canvas CSS px; prefer it when present
 		if (Array.isArray(S.orbs) && S.orbs.length) {
 			const l = S.orbs.filter(q => q.vis > .05).map(q => ({ x: q.x, y: q.y, z: 0, r: q.r }));
 			if (l.length) return l;

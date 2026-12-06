@@ -19,6 +19,7 @@ import { RDPolyline } from './rdPolyline.js';
 import { createParticleSim, createMotionParams, NUM_PARTICLES, SIM_SIZE } from './sim.js';
 import { createPoints, createLineSegments, createComposite } from './render.js';
 import { installApi } from './api.js';
+import { installPhoneGuards } from './phone.js';
 const THREE = window.THREE;
 
 await loadShaders();
@@ -157,6 +158,7 @@ function boot() { // Bt
 		root = new THREE.Object3D(); scene.add(root);
 		renderer.domElement.setAttribute('id', 'scene');
 		document.body.appendChild(renderer.domElement);
+		installPhoneGuards(renderer.domElement, () => S.rafCount, () => S); // phone: context-loss notice + restart, float check, ?diag=1 (no pixel change)
 		// line web (continues L)
 		web = packLineWeb(buildLineWeb(L, features));
 		// RD polyline preload

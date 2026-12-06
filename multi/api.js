@@ -1,6 +1,6 @@
 // window.LHG — live control of the replica. NOTHING here changes behaviour until a value is set:
 // hooks in main.js read S.overrides / S.onFrame (both empty by default), so an untouched replica
-// stays bit-identical to the original (gate-tested). See replica/API-DESIGN.md.
+// stays bit-identical to the original (gate-tested). The API design notes are not part of this site.
 //
 //   LHG.list()                                  → [{path, kind, value, min?, max?, note?}]
 //   LHG.get(path)                               → current value
@@ -56,7 +56,7 @@ const EXT_PATCHES = [
 	['mat4 rotation = rotationMatrix(vec3(0.0, 1.0, 0.0), rot.y);',
 	 'rot.y += lhgRotOffY;\nrot.z += lhgRotOffZ;\nmat4 rotation = rotationMatrix(vec3(0.0, 1.0, 0.0), rot.y);'],
 	// motion-2 walker speed: PHASE ACCUMULATOR. The original computes rat = time·speed with time = seconds since local midnight
-	// (~1e4–8e4 s), so scaling speed would re-phase every walker by hundreds of laps per frame (lhg-harness saw curtains vanish at
+	// (~1e4–8e4 s), so scaling speed would re-phase every walker by hundreds of laps per frame (measured: the curtains vanish at
 	// any walk.speed ≠ 1). Instead the CPU integrates lhgWalkPhase += (walk.speed − 1)·dt (seconds) and the walkers advance by
 	// that extra time at their own speed: continuous at every multiplier, and exactly the original when walk.speed = 1 (phase 0).
 	['float rat = (time * speed);',
@@ -311,7 +311,7 @@ export function installApi(ctx) {
 		else S.overrides.radius = r => (v ?? r) * k;
 	}
 	/**
-	 * Curtain-preserving limits (lhg-harness measurements; LHG.limits is editable, {unclamped:true} bypasses):
+	 * Curtain-preserving limits (measured; LHG.limits is editable, {unclamped:true} bypasses):
 	 * the particle spring (v=(v+.01(u−x))·.9 ≈ 1 Hz low-pass) cannot follow fast target motion, so the filament curtains smear
 	 * into a plain rim. `max` clamps the value; `rate` (units per second of the frame clock, 60 frames) slews it.
 	 */
@@ -551,7 +551,7 @@ export function installApi(ctx) {
 		S.pendingMorph = null;
 	}
 
-	/** Class D — live morph to iteration N's DNA, no reload (see API-DESIGN.md for what is NOT carried over). */
+	/** Class D — live morph to iteration N's DNA, no reload (the RD path and the walkers' preloaded polyline are NOT carried over). */
 	function morphTo(iter, opts = {}) {
 		const sc = sceneOf(iter);
 		const r = applyScene(sc.set, opts);
@@ -649,7 +649,7 @@ export function installApi(ctx) {
 		return v.endsWith(glsl('sim/positionTarget.frag', pristine)) && !S.ext && !Object.keys(valueOf).length && !S.pristineColorFS;
 	}
 	function timeline(obj) {
-		// accepts both shapes: {frame, set:{path:value}, duration, easing} and lhg-engine's {f, set:"path", to, dur, ease}
+		// accepts both shapes: {frame, set:{path:value}, duration, easing} and the clip-timeline shape {f, set:"path", to, dur, ease}
 		const evs = Array.isArray(obj) ? obj : obj.events || [];
 		sched.setEvents(evs.map(e => ({
 			frame: e.f ?? e.frame ?? e.at ?? 0,

@@ -37,6 +37,7 @@ export class GPUComputationRenderer {
 			const variable = {
 				name: variableName, initialValueTexture, material: this.createShaderMaterial(computeFragmentShader),
 				dependencies: null, renderTargets: [], wrapS: null, wrapT: null, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
+				frozenAfter: -1, // EFF: >= 0 → stop recomputing after that many compute() calls (variable proven static); -1 = always
 			};
 			this.variables.push(variable);
 			return variable;
@@ -68,11 +69,15 @@ export class GPUComputationRenderer {
 			this.currentTextureIndex = 0;
 			return null;
 		};
+		this.computeCount = 0;
 		this.compute = function () {
 			const currentTextureIndex = this.currentTextureIndex;
 			const nextTextureIndex = 0 === this.currentTextureIndex ? 1 : 0;
 			for (let i = 0, il = this.variables.length; i < il; i++) {
 				const variable = this.variables[i];
+				// EFF: a frozen variable holds the same texels in BOTH ping-pong targets, so whichever index readers bind, they read the
+				// value its pass would have written again. Skipping the pass is then bit-identical.
+				if (variable.frozenAfter >= 0 && this.computeCount >= variable.frozenAfter) continue;
 				if (null !== variable.dependencies) {
 					const uniforms = variable.material.uniforms;
 					for (let d = 0, dl = variable.dependencies.length; d < dl; d++) {
@@ -83,6 +88,7 @@ export class GPUComputationRenderer {
 				this.doRenderTarget(variable.material, variable.renderTargets[nextTextureIndex]);
 			}
 			this.currentTextureIndex = nextTextureIndex;
+			this.computeCount++;
 		};
 		this.getCurrentRenderTarget = function (variable) { return variable.renderTargets[this.currentTextureIndex]; };
 		this.getAlternateRenderTarget = function (variable) { return variable.renderTargets[0 === this.currentTextureIndex ? 1 : 0]; };
@@ -96,8 +102,9 @@ export class GPUComputationRenderer {
 		};
 		/** zero-filled float texture. NB: needsUpdate is never set, so three binds its empty texture → initial state = 0 */
 		this.createTexture = function () {
-			const a = new Float32Array(sizeX * sizeY * 4);
-			return new THREE.DataTexture(a, sizeX, sizeY, THREE.RGBAFormat, THREE.FloatType);
+			// EFF: the original allocated a zero Float32Array (sizeX·sizeY·4 = 24 MB at 1225²) that three never uploads (needsUpdate is
+			// never set, so the pass-through samples an empty texture → 0). A DataTexture with no data behaves the same without the 24 MB.
+			return new THREE.DataTexture(null, sizeX, sizeY, THREE.RGBAFormat, THREE.FloatType);
 		};
 		this.renderTexture = function (input, output) {
 			passThruUniforms.passThruTexture.value = input;

@@ -1,4 +1,4 @@
-// Frame-clock tween + timeline scheduler for LHG (pure: no DOM, no three.js — unit-tested in tools/test-scheduler.mjs).
+// Frame-clock tween + timeline scheduler for LHG (pure: no DOM, no three.js; unit-tested).
 //
 // Order inside step(f) — chosen so a path retargeted every frame can never stall:
 //   1. advance EXISTING tweens to frame f (a dur-1 tween started at f−1 lands now);

@@ -3,9 +3,9 @@
 // user gesture, and audio never leaves the page (no recording, no upload, no network). In automated captures nobody
 // clicks, so no audio is ever played or captured.
 //
-// Features: a port of replica/audio/features.mjs (lhg-harness) on a WebAudio AnalyserNode (fftSize 2048, Blackman
+// Features: a port of the offline audio feature extractor on a WebAudio AnalyserNode (fftSize 2048, Blackman
 // window — the offline code mimics exactly this), evaluated once per animation frame with dt = real frame time.
-// Presets: port of replica/audio/map.mjs (breather / speaker / storm, same formulas, same SAFE clamps), applied with
+// Presets: port of the offline audio-to-look map (breather / speaker / storm, same formulas, same SAFE clamps), applied with
 // LHG.set every frame. The offline map additionally inverts the particle spring for radius (it knows the future);
 // live we can't, so radius follows with the spring's natural ~8–11 frame lag.
 // © Bjørn Staal, "Entangled" (fxhash VERTEX 2024) — this file is derived from it, see NOTICE.md
@@ -141,7 +141,7 @@ export class LiveAudio {
 	}
 }
 
-// ---- presets: replica/audio/map.mjs formulas, BASE = the look on screen when audio started ----
+// ---- presets: the offline map's formulas, BASE = the look on screen when audio started ----
 const SAFE_REL = { 'radius.scale': [.85, 1.25], 'motion.noiseScale': [.6, 2.2], grain: [.6, 1.6] }; // relative to base where base-dependent
 const SAFE_ABS = { 'motion.curlStrength0': [.5, 3.2], 'motion.curlStrength1': [.2, 2.4], 'motion.curlSize1': [.6, 2.2], 'motion.blur': [0, .6] };
 function clamp(p, v, base) {

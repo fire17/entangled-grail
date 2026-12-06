@@ -1,4 +1,4 @@
-// N orbs on one canvas (DESIGN.md, option b): the ONE original 1.5M-particle sim, its particles partitioned among
+// N orbs on one canvas (design option b): the ONE original 1.5M-particle sim, its particles partitioned among
 // up to 8 orbs by a 120-band table; every pairwise term of positionTarget is evaluated per LINK (orb pair).
 // Shaders are the verbatim originals (src/shaders) with exact, counted text patches applied at load time.
 // Mirror mode (default, no orbs API used): the table reproduces the original 2-instance partition exactly.

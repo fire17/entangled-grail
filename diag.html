@@ -17,7 +17,7 @@ canvas#fps{width:100%;height:60px;display:block;margin-top:8px;border-radius:8px
 <h2>Device</h2><div id="dev"></div>
 <h2>Graphics</h2><div id="gfx"></div>
 <h2>Memory: the orb's 18 simulation targets</h2><div id="mem"><div class="r"><span class="k">not run yet</span><span class="v">press the button</span></div></div>
-<h2>Frame rate (5 s, trivial scene)</h2><div id="fr"><div class="r"><span class="k">not run yet</span><span class="v"></span></div></div>
+<h2>Frame rate (5 s, trivial scene)</h2><p style="font-size:14px;margin:4px 0 0">The bar below is the test scene: it changes colour while the 5-second frame test runs, and stays blank otherwise.</p><div id="fr"><div class="r"><span class="k">not run yet</span><span class="v"></span></div></div>
 <canvas id="fps" width="600" height="60"></canvas>
 <h2>Context events</h2><div id="log">none</div>
 </main>
@@ -138,7 +138,9 @@ document.getElementById('run').onclick = async e => {
 	e.target.disabled = false; e.target.textContent = 'Run the tests again';
 };
 document.getElementById('copy').onclick = async e => {
-	const txt = 'Phone check\n' + R.map(([s, k, v]) => `[${s}] ${k}: ${v}`).join('\n');
+	const ev = R.filter(r => r[0] === 'log');
+	const txt = 'Phone check\n' + R.filter(r => r[0] !== 'log').map(([s, k, v]) => `[${s}] ${k}: ${v}`).join('\n') +
+		'\n[context events] ' + (ev.length ? '\n' + ev.map(([, t, m]) => `  ${t}  ${m}`).join('\n') : 'none recorded');
 	try { await navigator.clipboard.writeText(txt); e.target.textContent = 'Copied'; }
 	catch { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); e.target.textContent = 'Copied'; }
 	setTimeout(() => (e.target.textContent = 'Copy results'), 2000);
