@@ -11,7 +11,8 @@
 // "Advanced" opens the full control panel (data-keep, so the touch shell does not close it on sight).
 // © Bjørn Staal, "Entangled" (fxhash VERTEX 2024) — this file is part of a study derived from it, see NOTICE.md
 import { ensureUi } from './ui.js';
-import { MOODS, compose } from './moods.js';
+import { MOODS, LAYERS, compose } from './moods.js';
+import { installLayers } from './studioLayers.js';
 
 const CHIPS = ['calm', 'joy', 'wild', 'dream'];
 const GLIDE = 72;   // frames (~1.2 s at 60 fps)
@@ -101,20 +102,24 @@ export function installStudio(LHG, opts = {}) {
 
 	// ---- moods
 	const active = new Set();
-	let neutral = null;   // the values in force before the first press (re-taken whenever no mood is active)
-	const paths = () => { const s = new Set(); for (const k of CHIPS) for (const x of [...(MOODS[k]?.deltas || []), ...(MOODS[k]?.pair || [])]) s.add(x.path); return [...s]; };
+	const layers = {};    // { whole: { pace: 'slow', … }, … }: Layer-row choices (src/studioLayers.js), composed with the moods
+	const anyLayer = () => Object.values(layers).some(o => Object.keys(o).length);
+	let neutral = null;   // the values in force before the first press (re-taken whenever no mood and no layer option is active)
+	const paths = () => { const s = new Set(); for (const k of CHIPS) for (const x of [...(MOODS[k]?.deltas || []), ...(MOODS[k]?.pair || [])]) s.add(x.path);
+		for (const L of Object.values(LAYERS)) for (const ax of Object.values(L.options)) for (const o of Object.values(ax)) for (const p of Object.keys(o)) s.add(p);
+		return [...s]; };
 	const usable = p => { try { const a = LHG.applicable ? LHG.applicable(p) : { active: true }; const v = LHG.get(p); return a.active !== false && v !== undefined && v !== null; } catch (e) { return false; } };
 	function apply() {
 		if (!neutral) { neutral = {}; for (const p of paths()) if (usable(p)) neutral[p] = LHG.get(p); }
 		let pair = false; try { pair = Number(LHG.get('pair.enabled')) === 1; } catch (e) {}
-		const out = active.size ? compose({ neutral, moods: [...active], pair }) : {};
+		const out = active.size || anyLayer() ? compose({ neutral, layers, moods: [...active], pair }) : {};
 		for (const p of Object.keys(neutral)) {
 			if (!usable(p)) continue;
 			const v = p in out ? out[p] : neutral[p];
 			if (String(v) === String(LHG.get(p))) continue;
 			LHG.set(p, v, { duration: p === 'time.speed' ? 0 : GLIDE });
 		}
-		if (!active.size) neutral = null;
+		if (!active.size && !anyLayer()) neutral = null;
 	}
 	// a mood whose every path is inactive here (e.g. a pair-only effect on one orb) would change nothing: show it disabled and
 	// say why on tap. Re-checked on every press inside the sheet (no timers): applicable() changes with partner / motion type.
@@ -142,6 +147,9 @@ export function installStudio(LHG, opts = {}) {
 	});
 
 	render();
-	LHG.studio = { toggle, open, close, isOpen, moods: () => [...active] };
+	// Layer row (src/studioLayers.js): records choices here; apply() composes them with the moods
+	const setOption = (L, axis, opt) => { const o = (layers[L] ||= {}); if (opt) o[axis] = opt; else delete o[axis]; apply(); };
+	try { installLayers(box, { layers: () => JSON.parse(JSON.stringify(layers)), setOption, usable, reason: reasonOf }, LHG); } catch (e) { console.warn('Studio: layers', e); }
+	LHG.studio = { toggle, open, close, isOpen, moods: () => [...active], layers: () => JSON.parse(JSON.stringify(layers)), setOption };
 	return LHG.studio;
 }

@@ -1,0 +1,100 @@
+// Studio, Layer row: Whole / Core / Shell / Web, and for the chosen layer four rows of chips (Pace, Character, Size, Glow)
+// from LAYERS in src/moods.js (the values live there). One option per row; tapping the chosen one again releases it.
+// Layer options are composed TOGETHER with the moods (moods.js compose(): options absolute, moods relative on top), so
+// this module only records the choice and asks the Studio to apply; it never sets LHG values itself.
+// A layer that cannot show here (Core needs the partner on this canvas, Web needs partner + same owner) is disabled and
+// says why on tap; an option whose paths are all inactive (LHG.applicable) is disabled the same way.
+// DOM only, no timers. installLayers(box, studio) mounts into the Studio element.
+// © Bjørn Staal, "Entangled" (fxhash VERTEX 2024) — this file is part of a study derived from it, see NOTICE.md
+import { LAYERS } from './moods.js';
+
+const AXES = [['pace', 'Pace'], ['character', 'Character'], ['size', 'Size'], ['glow', 'Glow']];
+const NAMES = { s: 'S', m: 'M', l: 'L' };
+const nice = k => NAMES[k] || k.charAt(0).toUpperCase() + k.slice(1);
+
+const CSS = `
+#lhg-studio .lay{margin-top:12px;border-top:1px solid var(--lhg-line);padding-top:10px}
+#lhg-studio .lay>summary{list-style:none;cursor:pointer;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--lhg-fg-faint);
+ display:flex;align-items:center;gap:8px;min-height:32px;-webkit-tap-highlight-color:transparent}
+#lhg-studio .lay>summary::-webkit-details-marker{display:none}
+#lhg-studio .lay>summary::after{content:'';width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;
+ transform:rotate(45deg) translateY(-2px);transition:transform .2s}
+#lhg-studio .lay[open]>summary::after{transform:rotate(225deg) translateY(-1px)}
+#lhg-studio .seg{display:flex;padding:3px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid var(--lhg-line);margin:6px 0 4px}
+#lhg-studio .seg button{flex:1;height:36px;border:0;border-radius:9px;background:none;color:var(--lhg-fg-dim);font:500 15px/1 var(--lhg-font);
+ cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background-color .2s,color .2s}
+#lhg-studio .seg button[aria-pressed=true]{background:rgba(255,255,255,.16);color:var(--lhg-fg)}
+#lhg-studio .seg button[aria-disabled=true]{opacity:.4}
+#lhg-studio .axis{display:grid;grid-template-columns:84px 1fr;align-items:center;gap:8px;margin-top:8px}
+#lhg-studio .axis>span{font-size:13px;letter-spacing:.04em;color:var(--lhg-fg-faint)}
+#lhg-studio .axis .row{flex-wrap:nowrap}
+#lhg-studio .chip.sm{height:36px;padding:0 14px;font-size:15px;border-radius:18px}
+#lhg-studio .lwhy{font-size:13px;line-height:1.35;color:var(--lhg-fg-dim);margin:8px 2px 0}#lhg-studio .lwhy:empty{display:none}
+@media (max-width:640px){#lhg-studio:not(.full) .lay{display:none}#lhg-studio .axis{grid-template-columns:72px 1fr}}
+@media (pointer:coarse){#lhg-studio .chip.sm,#lhg-studio .seg button{height:44px}}
+`;
+
+/** studio: { layers(), setOption(layer, axis, opt|null), usable(path), reason(path) } */
+export function installLayers(box, studio, LHG) {
+	if (!box || !studio || box.querySelector('.lay')) return;
+	const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+	const det = document.createElement('details'); det.className = 'lay';
+	det.innerHTML = '<summary>Layers</summary><div class="seg" role="group" aria-label="Layer"></div><div class="axes"></div><div class="lwhy" aria-live="polite"></div>';
+	const anchor = box.querySelector('.more'); box.insertBefore(det, anchor || null);
+	const seg = det.querySelector('.seg'), axes = det.querySelector('.axes'), why = det.querySelector('.lwhy');
+	let cur = 'whole';
+
+	const num = p => { try { return Number(LHG.get(p)); } catch (e) { return NaN; } };
+	const layerBlock = L => {
+		const need = LAYERS[L].needs;
+		if (need === 'pair' && num('pair.enabled') !== 1) return 'shows only with the partner on this canvas';
+		if (need === 'pair+sameOwner' && !(num('pair.enabled') === 1 && num('pair.sameOwner') === 1)) return 'shows only with the partner on, same owner';
+		return '';
+	};
+	const optBlock = (L, axis, k) => {
+		const ps = Object.keys(LAYERS[L].options[axis][k] || {});
+		if (ps.some(studio.usable)) return '';
+		return studio.reason(ps[0]) || 'its settings are inactive here';
+	};
+
+	const segBtns = Object.entries(LAYERS).map(([L, def]) => {
+		const b = document.createElement('button'); b.type = 'button'; b.textContent = def.label; b.dataset.layer = L;
+		b.addEventListener('click', () => {
+			const blk = layerBlock(L);
+			if (blk) { why.textContent = `${def.label}: ${blk}`; return; }
+			why.textContent = ''; cur = L; render();
+		});
+		seg.appendChild(b); return b;
+	});
+
+	function render() {
+		for (const b of segBtns) { const blk = layerBlock(b.dataset.layer); b.setAttribute('aria-pressed', String(b.dataset.layer === cur)); b.setAttribute('aria-disabled', String(!!blk)); }
+		if (layerBlock(cur)) cur = 'whole';
+		const chosen = (studio.layers()[cur]) || {};
+		axes.textContent = '';
+		for (const [axis, label] of AXES) {
+			const opts = LAYERS[cur].options[axis]; if (!opts) continue;
+			const row = document.createElement('div'); row.className = 'axis';
+			row.innerHTML = `<span>${label}</span><div class="row" role="group" aria-label="${label}"></div>`;
+			const r = row.lastChild;
+			for (const k of Object.keys(opts)) {
+				const c = document.createElement('button'); c.type = 'button'; c.className = 'chip sm'; c.textContent = nice(k);
+				const blk = optBlock(cur, axis, k), on = chosen[axis] === k;
+				c.setAttribute('aria-pressed', String(on)); c.setAttribute('aria-disabled', String(!!blk && !on));
+				c.addEventListener('click', () => {
+					if (blk && !on) { why.textContent = `${label} ${nice(k)}: ${blk}`; return; }
+					why.textContent = '';
+					studio.setOption(cur, axis, on ? null : k);
+					render();
+				});
+				r.appendChild(c);
+			}
+			axes.appendChild(row);
+		}
+	}
+	// partner / owner can change between visits: re-check when the section opens and on every press inside it (no timers)
+	det.addEventListener('toggle', () => { if (det.open) render(); });
+	det.addEventListener('pointerdown', () => { for (const b of segBtns) b.setAttribute('aria-disabled', String(!!layerBlock(b.dataset.layer))); }, true);
+	render();
+	return { render };
+}
