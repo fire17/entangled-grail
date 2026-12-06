@@ -62,6 +62,11 @@ const CSS = `
 #lhg-panel .val{text-align:right;color:#8d8d8d}
 #lhg-panel .bar{display:flex;gap:4px;flex-wrap:wrap;margin:4px 0}
 #lhg-panel .hint{color:#777;margin-top:6px}
+#lhg-panel .trk{position:relative;display:flex;align-items:center;min-width:0}
+#lhg-panel .trk input{position:relative;z-index:1}
+#lhg-panel .trk .tick{position:absolute;top:50%;left:calc(8px + (100% - 16px) * var(--t,0));width:2px;height:14px;margin:-7px 0 0 -1px;
+ border-radius:1px;background:rgba(236,232,222,.55);pointer-events:none}
+#lhg-panel .row.changed label{color:#e0a23a}#lhg-panel .row.changed label::before{content:'\u25CF ';font-size:8px;vertical-align:1px}
 #lhg-panel .row.off{opacity:.35}#lhg-panel .note{color:#8a7d5a;font-size:10px;margin:2px 0 4px}
 `;
 
@@ -73,6 +78,18 @@ export function installPanel(LHG, { visible = true } = {}) {
 	const root = document.createElement('div'); root.id = 'lhg-panel'; if (!visible) root.classList.add('hidden');
 	const refreshers = [];
 	const set = (path, v, dur = GLIDE) => { const r = LHG.set(path, v, { duration: dur }); if (!r.ok) console.warn('LHG', path, r.error); return r; };
+	// Default value of each slider = the page's boot value: the URL layer records it the first time a path is changed
+	// (LHG.__urlState.boot, also for values a shared link applied at load); otherwise the value read when the panel was built,
+	// re-read once the boot fade has settled. The 3D view's boot values are fixed (src/view.js).
+	const urlBoot = LHG.__urlState && LHG.__urlState.boot;
+	const VIEW_DEFAULT = { 'view.yaw': 0, 'view.pitch': 0, 'view.roll': 0, 'view.zoom': 1, 'view.pan.x': 0, 'view.pan.y': 0, 'view.persp': 0 };
+	const seen = new Map(); // path -> value when the panel was built
+	const defaultOf = p => {
+		if (p in VIEW_DEFAULT) return VIEW_DEFAULT[p];
+		if (urlBoot && urlBoot.has(p)) { const s = urlBoot.get(p); return s === '' ? NaN : Number(s); }
+		return seen.has(p) ? seen.get(p) : NaN;
+	};
+	const reseeDefaults = () => { for (const p of seen.keys()) if (!(urlBoot && urlBoot.has(p))) { const x = Number(LHG.get(p)); if (Number.isFinite(x)) seen.set(p, x); } };
 
 	// header + iteration
 	const qs = new URLSearchParams(location.search);
@@ -166,7 +183,7 @@ export function installPanel(LHG, { visible = true } = {}) {
 		root.addEventListener('dblclick', e => e.stopPropagation());
 	}
 	const hint = document.createElement('div'); hint.className = 'hint';
-	hint.textContent = 'P panel · ←/→ iteration · 1–9 scene · shift+1–9 save scene';
+	hint.textContent = 'P panel · ←/→ iteration · 1–9 scene · shift+1–9 save scene · double-click (double-tap) a slider = back to its default (tick)';
 	root.appendChild(hint);
 	document.body.appendChild(root);
 
@@ -205,11 +222,34 @@ export function installPanel(LHG, { visible = true } = {}) {
 		const inp = document.createElement('input'); inp.type = 'range'; [inp.min, inp.max, inp.step] = rng.map(String);
 		if (rng[2] < 1) inp.step = 'any'; // fractional grids snapped exact values on display/touch (1.147 → 1.1, 0 → −0.0016)
 		const cur = Number(it.value ?? LHG.get(p)); inp.value = String(Number.isFinite(cur) ? cur : rng[0]);
-		const [r, v] = row(label, inp, fmt(Number(inp.value)));
+		if (Number.isFinite(cur)) seen.set(p, cur);
+		// track: the tick marks the default value (drawn under the thumb, never hit-tested)
+		const trk = document.createElement('div'); trk.className = 'trk';
+		const tick = document.createElement('i'); tick.className = 'tick'; trk.append(tick, inp);
+		const [r, v] = row(label, trk, fmt(Number(inp.value)));
+		const tol = (rng[1] - rng[0]) / 1000;
+		const mark = () => {
+			const d = defaultOf(p), t = (d - rng[0]) / (rng[1] - rng[0]);
+			tick.style.display = Number.isFinite(t) && t >= 0 && t <= 1 ? '' : 'none'; tick.style.setProperty('--t', String(t));
+			const off = Number.isFinite(d) && Math.abs(Number(inp.value) - d) > tol;
+			r.classList.toggle('changed', off); tick.title = 'default ' + fmt(d) + (off ? ' (double-click the row to return)' : '');
+		};
 		const recompile = it.kind === 'recompile';
-		const apply = () => { v.textContent = fmt(Number(inp.value)); set(p, Number(inp.value), recompile ? 0 : GLIDE); };
-		if (recompile) { inp.oninput = () => { v.textContent = fmt(Number(inp.value)); }; inp.onchange = apply; } else inp.oninput = apply;
-		refreshers.push(() => { const x = Number(LHG.get(p)); if (Number.isFinite(x)) { inp.value = String(x); v.textContent = fmt(x); } });
+		const apply = () => { v.textContent = fmt(Number(inp.value)); set(p, Number(inp.value), recompile ? 0 : GLIDE); mark(); };
+		if (recompile) { inp.oninput = () => { v.textContent = fmt(Number(inp.value)); mark(); }; inp.onchange = apply; } else inp.oninput = apply;
+		const toDefault = () => { const d = defaultOf(p); if (!Number.isFinite(d) || inp.disabled) return; inp.value = String(d); apply(); };
+		r.addEventListener('dblclick', e => { e.preventDefault(); toDefault(); });
+		// double-tap (touch / pen): two short taps within 300 ms, so the end of a drag followed by a tap does not count
+		let down = null, lastTap = -1e9;
+		r.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') down = { t: e.timeStamp, x: e.clientX, y: e.clientY }; }, { passive: true });
+		r.addEventListener('pointerup', e => {
+			if (e.pointerType === 'mouse' || !down) return;
+			const tap = e.timeStamp - down.t < 250 && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 10; down = null;
+			if (!tap) { lastTap = -1e9; return; }
+			if (e.timeStamp - lastTap < 300) { lastTap = -1e9; toDefault(); } else lastTap = e.timeStamp;
+		}, { passive: true });
+		mark();
+		refreshers.push(() => { const x = Number(LHG.get(p)); if (Number.isFinite(x)) { inp.value = String(x); v.textContent = fmt(x); } mark(); });
 		return r;
 	}
 	function refreshApplicable() {
@@ -231,7 +271,7 @@ export function installPanel(LHG, { visible = true } = {}) {
 	refreshApplicable();
 	setInterval(refreshApplicable, 500); // re-evaluate after morphs, partner fades, motion-type changes
 	// the panel is built during the boot fade (frame ~15): re-sync every control once, after the fade has its final target, or after 30 s
-	{ const t0 = Date.now(); const iv = setInterval(() => { if ((!LHG.morphing && LHG.frame > 120 && Number(LHG.get('alpha')) >= 1) || Date.now() - t0 > 30000) { clearInterval(iv); refreshAll(); } }, 250); }
+	{ const t0 = Date.now(); const iv = setInterval(() => { if ((!LHG.morphing && LHG.frame > 120 && Number(LHG.get('alpha')) >= 1) || Date.now() - t0 > 30000) { clearInterval(iv); reseeDefaults(); refreshAll(); } }, 250); }
 
 	// scenes 1–9: shift = save current values, plain = recall with a morph
 	const SCENE_KEY = 'lhg.scenes';
