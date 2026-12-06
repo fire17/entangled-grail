@@ -14,6 +14,7 @@ import { ensureUi } from './ui.js';
 import { MOODS, LAYERS, compose } from './moods.js';
 import { installLayers } from './studioLayers.js';
 import { installGame } from './studioGame.js';
+import { attachSheetGestures } from './sheetGestures.js';
 
 const CHIPS = ['calm', 'joy', 'wild', 'dream', 'tender', 'tense', 'focus', 'storm'];   // first four stay first (peek row)
 const GLIDE = 72;   // frames (~1.2 s at 60 fps)
@@ -23,6 +24,7 @@ const CSS = `
  background:var(--lhg-bg);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);
  border:1px solid var(--lhg-line);box-shadow:0 10px 40px rgba(0,0,0,.4);user-select:none;-webkit-user-select:none}
 #lhg-studio .grab{display:none}
+#lhg-studio.sized{overflow:hidden;transition:height .24s cubic-bezier(.2,.8,.2,1)}#lhg-studio.sized.drag{transition:none}
 #lhg-studio .ttl{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--lhg-fg-faint);margin:0 2px 8px}
 #lhg-studio .row{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px}
 #lhg-studio .row.fade-r{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 40px),transparent)}
@@ -53,7 +55,7 @@ const CSS = `
  #lhg-studio.full .more{display:flex;gap:8px;align-items:center;margin-top:12px}
  #lhg-studio .more .hint{font-size:13px;color:var(--lhg-fg-faint)}
  #lhg-toggle{display:none!important}}   /* phones: the sheet's grabber is the way in; the old button would sit on top of it */
-@media (prefers-reduced-motion:reduce){#lhg-studio .chip{transition:none}#lhg-studio .chip[aria-pressed=true],#lhg-studio .chip:active{transform:none}}
+@media (prefers-reduced-motion:reduce){#lhg-studio.sized{transition:none}#lhg-studio .chip{transition:none}#lhg-studio .chip[aria-pressed=true],#lhg-studio .chip:active{transform:none}}
 `;
 
 /** call once after window.LHG exists (after installUrlState and installDilation); opts.panel = async () => installs the
@@ -81,10 +83,35 @@ export function installStudio(LHG, opts = {}) {
 		grab.setAttribute('aria-expanded', String(full)); grab.setAttribute('aria-label', full ? 'Less' : 'More');
 	};
 	const panel = () => document.getElementById('lhg-panel');
-	const open = () => { if (phone.matches) full = true; else { cardOpen = true; const p = panel(); if (p) p.classList.add('hidden'); } render(); };
-	const close = () => { if (phone.matches) full = false; else cardOpen = false; render(); };
+	const open = () => { if (gest && phone.matches) { gest.snapTo(1); return; } if (phone.matches) full = true; else { cardOpen = true; const p = panel(); if (p) p.classList.add('hidden'); } render(); };
+	const close = () => { if (gest && phone.matches) { gest.snapTo(0); return; } if (phone.matches) full = false; else cardOpen = false; render(); };
 	const toggle = () => (isOpen() ? close() : open());
 	grab.addEventListener('click', toggle);
+
+	// ---- gestures (phones): drag / flick / tap / keys on the grabber move the sheet between peek and full (src/sheetGestures.js).
+	// The two heights are the sheet's natural heights, measured once at the start of each gesture (no layout reads per frame
+	// beyond the drag itself). While a height is held inline the sheet clips; it is released once it settles, so later rows
+	// (added above this commit) still size the sheet.
+	const natural = f => { const h0 = box.style.height, c0 = box.classList.contains('full'); box.style.height = ''; box.classList.toggle('full', f);
+		const h = box.offsetHeight; box.classList.toggle('full', c0); box.style.height = h0; return h; };
+	let sn = [0, 0];
+	const release = () => { box.classList.remove('sized', 'drag'); box.style.height = ''; };
+	box.addEventListener('transitionend', e => { if (e.target === box && e.propertyName === 'height' && !(gest && gest.dragging())) release(); });
+	let gest = null;
+	try {
+		gest = attachSheetGestures(box, grab, {
+			snaps: () => (sn = [natural(false), natural(true)]),
+			get: () => box.offsetHeight,
+			set: (px, { dragging }) => {
+				box.classList.add('sized'); box.classList.toggle('drag', dragging);
+				if (dragging && px > sn[0] + 4) box.classList.add('full');   // reveal the full content as the sheet grows (it clips)
+				const was = box.offsetHeight; box.style.height = Math.round(px) + 'px';
+				if (!dragging && Math.abs(was - px) < 1) release();           // no transition will run: release now
+			},
+			onSnap: i => { full = i === 1; render(); },
+		});
+		grab.removeEventListener('click', toggle);   // the gesture module turns a tap (and Enter/Space) into the toggle
+	} catch (e) { console.warn('Studio: gestures', e); }
 
 	// ---- --lhg-sheet: the sheet's visible height on phones, 0px on desktop; written only on a change (ResizeObserver)
 	let sheetPx = '';
