@@ -15,7 +15,7 @@ import { MOODS, LAYERS, compose } from './moods.js';
 import { installLayers } from './studioLayers.js';
 import { installGame } from './studioGame.js';
 
-const CHIPS = ['calm', 'joy', 'wild', 'dream'];
+const CHIPS = ['calm', 'joy', 'wild', 'dream', 'tender', 'tense', 'focus', 'storm'];   // first four stay first (peek row)
 const GLIDE = 72;   // frames (~1.2 s at 60 fps)
 
 const CSS = `
@@ -25,6 +25,7 @@ const CSS = `
 #lhg-studio .grab{display:none}
 #lhg-studio .ttl{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--lhg-fg-faint);margin:0 2px 8px}
 #lhg-studio .row{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px}
+#lhg-studio .row.more-right{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 40px),transparent)}
 #lhg-studio .row::-webkit-scrollbar{display:none}
 #lhg-studio .chip{flex:none;height:44px;padding:0 18px;border-radius:22px;border:1px solid var(--lhg-line);background:rgba(255,255,255,.06);
  color:var(--lhg-fg);font:500 17px/1 var(--lhg-font);cursor:pointer;-webkit-tap-highlight-color:transparent;
@@ -153,6 +154,10 @@ export function installStudio(LHG, opts = {}) {
 	// Layer row (src/studioLayers.js): records choices here; apply() composes them with the moods
 	const setOption = (L, axis, opt) => { const o = (layers[L] ||= {}); if (opt) o[axis] = opt; else delete o[axis]; apply(); };
 	try { installLayers(box, { layers: () => JSON.parse(JSON.stringify(layers)), setOption, usable, reason: reasonOf }, LHG); } catch (e) { console.warn('Studio: layers', e); }
+	// mood row: a fade at the right edge while more chips are off-screen (scroll / resize only, no timers)
+	{ const row = box.querySelector('.row');
+		const edge = () => row.classList.toggle('more-right', row.scrollLeft + row.clientWidth < row.scrollWidth - 2);
+		row.addEventListener('scroll', edge, { passive: true }); if (typeof ResizeObserver === 'function') new ResizeObserver(edge).observe(row); edge(); }
 	// game layer (src/studioGame.js): pair names, the found counter, Surprise, Share
 	const setMoods = ids => { active.clear(); for (const id of ids) if (CHIPS.includes(id)) active.add(id);
 		for (const c of box.querySelectorAll('.chip[data-mood]')) c.setAttribute('aria-pressed', String(active.has(c.dataset.mood)));

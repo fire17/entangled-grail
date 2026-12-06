@@ -29,6 +29,9 @@ const CSS = `
 #lhg-studio .axis>span{font-size:13px;letter-spacing:.04em;color:var(--lhg-fg-faint)}
 #lhg-studio .axis .row{flex-wrap:nowrap}
 #lhg-studio .chip.sm{height:36px;padding:0 14px;font-size:15px;border-radius:18px}
+#lhg-studio .chip.sm.busy{color:var(--lhg-fg-dim);background:rgba(255,255,255,.1);animation:lhg-busy 1s ease-in-out infinite alternate}
+@keyframes lhg-busy{from{opacity:1}to{opacity:.55}}
+@media (prefers-reduced-motion:reduce){#lhg-studio .chip.sm.busy{animation:none}}
 #lhg-studio .lwhy{font-size:13px;line-height:1.35;color:var(--lhg-fg-dim);margin:8px 2px 0}#lhg-studio .lwhy:empty{display:none}
 @media (max-width:640px){#lhg-studio:not(.full) .lay{display:none}#lhg-studio .axis{grid-template-columns:72px 1fr}}
 @media (pointer:coarse){#lhg-studio .chip.sm,#lhg-studio .seg button{height:44px}}
@@ -43,6 +46,11 @@ export function installLayers(box, studio, LHG) {
 	const anchor = box.querySelector('.more'); box.insertBefore(det, anchor || null);
 	const seg = det.querySelector('.seg'), axes = det.querySelector('.axes'), why = det.querySelector('.lwhy');
 	let cur = 'whole';
+	// options that change a 'recompile'-kind path rebuild the particle shader: a phone can stall for a moment, so the chip
+	// says "Rebuilding…" from the press until a few frames after the rebuild (rAF only, no timers)
+	let recompilePaths = new Set(); try { recompilePaths = new Set(LHG.list().filter(it => it.kind === 'recompile').map(it => it.path)); } catch (e) {}
+	let busy = null;   // { L, axis, k }
+	const frames = (n, fn) => (n <= 0 ? fn() : requestAnimationFrame(() => frames(n - 1, fn)));
 
 	const num = p => { try { return Number(LHG.get(p)); } catch (e) { return NaN; } };
 	const layerBlock = L => {
@@ -79,13 +87,18 @@ export function installLayers(box, studio, LHG) {
 			const r = row.lastChild;
 			for (const k of Object.keys(opts)) {
 				const c = document.createElement('button'); c.type = 'button'; c.className = 'chip sm'; c.textContent = nice(k);
+				if (busy && busy.L === cur && busy.axis === axis && busy.k === k) { c.classList.add('busy'); c.textContent = 'Rebuilding…'; c.setAttribute('aria-busy', 'true'); }
 				const blk = optBlock(cur, axis, k), on = chosen[axis] === k;
 				c.setAttribute('aria-pressed', String(on)); c.setAttribute('aria-disabled', String(!!blk && !on));
 				c.addEventListener('click', () => {
 					if (blk && !on) { why.textContent = `${label} ${nice(k)}: ${blk}`; return; }
 					why.textContent = '';
-					studio.setOption(cur, axis, on ? null : k);
-					render();
+					const heavy = Object.keys(opts[k] || {}).some(p => recompilePaths.has(p));
+					if (!heavy) { studio.setOption(cur, axis, on ? null : k); render(); return; }
+					if (busy) return;   // one rebuild at a time
+					busy = { L: cur, axis, k }; render();                     // paint the cue first …
+					frames(2, () => { studio.setOption(busy.L, busy.axis, on ? null : busy.k);   // … then rebuild
+						frames(4, () => { busy = null; render(); }); });     // the stall falls in these frames; the cue clears after
 				});
 				r.appendChild(c);
 			}
