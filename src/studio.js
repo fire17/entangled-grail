@@ -164,7 +164,8 @@ export function installStudio(LHG, opts = {}) {
 		return [...(MOODS[k]?.deltas || []), ...(pair ? MOODS[k]?.pair || [] : [])].map(x => x.path); };
 	const reasonOf = p => { try { return (LHG.applicable && LHG.applicable(p).reason) || ''; } catch (e) { return ''; } };
 	const refreshUsable = () => {
-		for (const c of box.querySelectorAll('.chip')) {
+		for (const c of box.querySelectorAll('.chip[data-mood]')) {   // mood chips only (the Layers row's .chip.sm have no mood)
+			if (!MOODS[c.dataset.mood]) continue;
 			const ps = moodPaths(c.dataset.mood), ok = ps.some(usable);
 			c.setAttribute('aria-disabled', String(!ok));
 			c.dataset.why = ok ? '' : `${MOODS[c.dataset.mood].label} has no effect here: ${reasonOf(ps[0]) || 'its settings are inactive on this page'}`;
