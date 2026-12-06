@@ -318,7 +318,7 @@ export function installApi(ctx) {
 	 * the particle spring (v=(v+.01(u−x))·.9 ≈ 1 Hz low-pass) cannot follow fast target motion, so the filament curtains smear
 	 * into a plain rim. `max` clamps the value; `rate` (units per second of the frame clock, 60 frames) slews it.
 	 */
-	const LIMITS = { 'walk.speed': { max: 4, min: 0 }, ...Object.fromEntries(['shell', 'outer', 'core', 'bridge', 'web'].map(L => [`layer.${L}.speed`, { max: 4, min: 0 }])), 'time.speed': { max: 1.5 }, 'rotation.offsetY': { rate: .6 }, 'rotation.offsetZ': { rate: .6 }, 'time.offset': { rate: 1.0 } };
+	const LIMITS = { 'walk.speed': { max: 4, min: 0 }, ...Object.fromEntries(['shell', 'outer', 'core', 'bridge', 'web'].map(L => [`layer.${L}.speed`, { max: 4, min: 0 }])), 'time.speed': { min: .1, max: 10 }, 'rotation.offsetY': { rate: .6 }, 'rotation.offsetZ': { rate: .6 }, 'time.offset': { rate: 1.0 } };
 	const slew = new Map(); // path → target (followed in onFrame)
 	let lastApplied = {};
 	const UNCLAMP_ALL = new URLSearchParams(location.search).get('lhg_unclamp') === '1'; // testing only: lifts every limit

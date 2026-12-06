@@ -15,7 +15,7 @@ const RANGES = {
 	'motion.speed': [0, 10, .1], 'motion.noiseScale': [0, 1, .005], 'motion.nRevolutions1': [1, 16, 1], 'motion.nRevolutions2': [1, 16, 1],
 	'motion.curlSize1': [0, 3, .01], 'motion.curlStrength1': [0, 5, .01], 'motion.blur': [0, 1, .001], 'motion.blurRatio': [0, 1, .01],
 	'motion.connectionTwists': [0, 16, 2],
-	'radius.scale': [.2, 2.5, .01], 'grain': [0, 2, .01], 'alpha': [0, 1, .01], 'time.speed': [0, 1.5, .01],
+	'radius.scale': [.2, 2.5, .01], 'grain': [0, 2, .01], 'alpha': [0, 1, .01], 'time.speed': [.1, 10, .01],
 	'pair.distance': [0, 1600, 1], 'pair.angle': [-180, 180, 1],
 	'orb0.radiusScale': [0, 3, .01], 'orb1.radiusScale': [0, 3, .01], 'orb0.curl': [0, 4, .01], 'orb1.curl': [0, 4, .01],
 	'rotation.offsetY': [-3.1416, 3.1416, .01], 'rotation.offsetZ': [-3.1416, 3.1416, .01], 'core.scaleMul': [0, 3, .01], 'walk.speed': [0, 4, .01],
