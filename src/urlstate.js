@@ -90,7 +90,10 @@ export function installUrlState(LHG) {
 		if (r && r.ok !== false) for (const p of paths) if (!(r.errors && r.errors[p])) note(p, scene[p]);
 		return r;
 	};
-	LHG.__urlState = { changed, boot, url: () => location.href };
+	// Share reads a snapshot now, not after the debounce or after a glide reaches its target.
+	// Reuse write()'s boot/changed tracking and clamped readback; keep its glide polling alive.
+	const flush = () => { clearTimeout(timer); write(); return location.href; };
+	LHG.__urlState = { changed, boot, flush, url: flush };
 	// apply the shared state once, in the order it was written (instant, no glide)
 	const want = [...new URLSearchParams(location.search)].filter(([k]) => k.startsWith(PREFIX) && k.length > PREFIX.length);
 	if (want.length) {

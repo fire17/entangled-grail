@@ -87,9 +87,10 @@ export function installGame(box, studio) {
 		const from = fresh.length ? fresh : pool; if (!from.length) return;
 		studio.setMoods(from[Math.floor(Math.random() * from.length)].split('+'));
 	});
-	// Share: the address already holds the values in force (urlstate writes them ~0.3 s after a change)
+	// Share: synchronously snapshot the values in force, even during the URL debounce or a glide.
+	// No await before navigator.share: the native call keeps this click's transient user activation.
 	shareBtn.addEventListener('click', async () => {
-		const url = location.href, done = t => { shareBtn.textContent = t; setTimeout(() => { shareBtn.textContent = 'Share'; }, 1600); };
+		const url = window.LHG?.__urlState?.flush?.() ?? location.href, done = t => { shareBtn.textContent = t; setTimeout(() => { shareBtn.textContent = 'Share'; }, 1600); };
 		try {
 			if (navigator.share && matchMedia('(pointer:coarse)').matches) { await navigator.share({ title: document.title, url }); return; }
 			await navigator.clipboard.writeText(url); done('Link copied');
