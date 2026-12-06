@@ -42,8 +42,11 @@ export function installUrlState(LHG) {
 		for (const path of [...changed.keys()]) {
 			if (path === 'iteration.morph') { p.set(PREFIX + path, changed.get(path)); continue; }
 			let now; try { now = enc(LHG.get(path)); } catch (e) { now = changed.get(path); }
-			if (now !== requested.get(path)) moving = true;          // still gliding toward the request (tween / slew): re-read later
-			if (boot.has(path) && boot.get(path) === now) { changed.delete(path); continue; }
+			const landed = now === requested.get(path);
+			if (!landed) moving = true;                              // still gliding toward the request (tween / slew): re-read later
+			// at its boot value: omit it from the URL; forget it only once it has LANDED there (a glide that has not started
+			// moving yet also reads as the boot value and must stay tracked until it arrives)
+			if (boot.has(path) && boot.get(path) === now) { if (landed) changed.delete(path); continue; }
 			changed.set(path, now); p.set(PREFIX + path, now);
 		}
 		const qs = p.toString().replace(/%2F/gi, '/').replace(/%2C/gi, ',');
