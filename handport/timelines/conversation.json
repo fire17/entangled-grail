@@ -1,0 +1,7 @@
+{ "note": "per-orb + bridge extension: orb0 speaks (grows, curls, tether streams 0->1, bright), then orb1 answers",
+  "events": [
+    { "frame": 0,   "set": { "pair.enabled": 1, "pair.distance": 640 } },
+    { "frame": 120, "set": { "orb0.radiusScale": 1.25, "orb0.curl": 2.2, "bridge.alpha": 2.5, "bridge.width": 1.8, "bridge.flow": 1, "orb1.radiusScale": 0.9 }, "duration": 40 },
+    { "frame": 260, "set": { "orb0.radiusScale": 0.9, "orb0.curl": 1, "orb1.radiusScale": 1.25, "orb1.curl": 2.2, "bridge.flow": -1 }, "duration": 40 },
+    { "frame": 400, "set": { "orb0.radiusScale": 1, "orb1.radiusScale": 1, "orb1.curl": 1, "bridge.alpha": 1, "bridge.width": 1, "bridge.flow": 0 }, "duration": 60 }
+  ] }

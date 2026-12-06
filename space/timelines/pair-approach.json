@@ -1,0 +1,8 @@
+{ "frames": 420,
+  "note": "two halves on one canvas: far apart -> approach -> overlap/merge -> separate",
+  "events": [
+    { "frame": 0,   "set": { "pair.enabled": 1, "pair.distance": 1000, "pair.sameOwner": 0 } },
+    { "frame": 60,  "set": { "pair.distance": 420 }, "duration": 120, "easing": "inOutCubic" },
+    { "frame": 200, "set": { "pair.distance": 60 },  "duration": 80,  "easing": "inOutCubic" },
+    { "frame": 320, "set": { "pair.distance": 900 }, "duration": 90,  "easing": "inOutCubic" }
+  ] }

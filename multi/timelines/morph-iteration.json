@@ -1,0 +1,5 @@
+{ "note": "class D: live iteration morph 250 -> 253 -> 58 without reload (palette+motion tween in OKLab, literals recompile)",
+  "events": [
+    { "frame": 90,  "set": { "iteration.morph": 253 }, "duration": 150 },
+    { "frame": 330, "set": { "iteration.morph": 58 },  "duration": 150 }
+  ] }

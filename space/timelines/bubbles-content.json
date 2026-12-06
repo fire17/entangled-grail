@@ -1,0 +1,48 @@
+{
+ "name": "bubbles-content",
+ "note": "one bubble with a text, one with an image (owl), dust samples the content",
+ "events": [
+  {
+   "frame": 300,
+   "set": {
+    "bubbles.add": {
+     "id": "txt",
+     "pos": {
+      "x": 1020,
+      "y": 330,
+      "z": 0
+     },
+     "radius": 120,
+     "text": "HELLO"
+    }
+   }
+  },
+  {
+   "frame": 330,
+   "set": {
+    "bubbles.add": {
+     "id": "img",
+     "pos": {
+      "x": 265,
+      "y": 440,
+      "z": 0
+     },
+     "radius": 125,
+     "image": "assets/eye.png",
+     "share": 0.75,
+     "imageOpts": {
+      "threshold": 0.5,
+      "contrast": 16,
+      "edges": 0.3
+     }
+    }
+   }
+  },
+  {
+   "frame": 560,
+   "set": {
+    "bubbles.txt.text": "LIVE"
+   }
+  }
+ ]
+}

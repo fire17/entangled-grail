@@ -1,0 +1,8 @@
+{"name":"bubbles-drag","note":"a bubble is grabbed and dragged across the space (scripted drag), then released and drifts",
+ "events":[
+  {"frame":300,"set":{"bubbles.add":{"id":"g","pos":{"x":1060,"y":180,"z":0},"radius":80}}},
+  {"frame":300,"set":{"bubbles.add":{"id":"h","pos":{"x":240,"y":640,"z":0},"radius":55}}},
+  {"frame":420,"set":{"bubbles.g.drag":{"x":1080,"y":640}},"duration":90},
+  {"frame":510,"set":{"bubbles.g.drag":{"x":200,"y":660}},"duration":140},
+  {"frame":650,"set":{"bubbles.g.drag":{"x":240,"y":150}},"duration":110}
+ ]}

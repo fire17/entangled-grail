@@ -1,0 +1,14 @@
+{ "note": "v7b: f330 extension ON with ALL defaults (curtains must remain; diffed vs plain page at f335) → walk.speed varied 0.7↔1.25 per 6 frames (Speaker-like; was the curtain killer, now phase-integrated) → rotation.offsetY +1.2 rad over 120 f (.6 rad/s) → core.scaleMul 2.2 → pair + bridge.alpha 3 (re-anchored)",
+  "events": [
+    { "frame": 330, "set": { "rotation.offsetY": 0, "core.scaleMul": 1, "walk.speed": 1 } },
+    { "frame": 340, "set": { "walk.speed": 1.25 }, "duration": 6 }, { "frame": 346, "set": { "walk.speed": 0.7 }, "duration": 6 },
+    { "frame": 352, "set": { "walk.speed": 1.25 }, "duration": 6 }, { "frame": 358, "set": { "walk.speed": 0.7 }, "duration": 6 },
+    { "frame": 364, "set": { "walk.speed": 1.25 }, "duration": 6 }, { "frame": 370, "set": { "walk.speed": 0.7 }, "duration": 6 },
+    { "frame": 376, "set": { "walk.speed": 1.25 }, "duration": 6 }, { "frame": 382, "set": { "walk.speed": 0.7 }, "duration": 6 },
+    { "frame": 388, "set": { "walk.speed": 1.25 }, "duration": 6 }, { "frame": 394, "set": { "walk.speed": 0.7 }, "duration": 6 },
+    { "frame": 400, "set": { "walk.speed": 1.25 }, "duration": 6 }, { "frame": 406, "set": { "walk.speed": 0.7 }, "duration": 6 },
+    { "frame": 412, "set": { "walk.speed": 1.25 }, "duration": 6 },
+    { "frame": 430, "set": { "rotation.offsetY": 1.2 }, "duration": 120 },
+    { "frame": 470, "set": { "core.scaleMul": 2.2 }, "duration": 20 },
+    { "frame": 560, "set": { "pair.enabled": 1, "pair.distance": 640, "bridge.alpha": 3, "bridge.width": 2 } }
+  ] }

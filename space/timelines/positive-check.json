@@ -1,0 +1,5 @@
+{"note":"positive check: bubble + yaw at f300 → f360 must DIFFER from untouched; remove + view.reset at f360 → f900 must be bit-identical to untouched f900 (bubble absorbed, slot freed, view identity, root matrix restored)",
+ "events":[
+  {"frame":300,"set":{"bubbles.add":{"id":"chk","pos":{"x":1000,"y":300,"z":0},"radius":80},"view.yaw":30}},
+  {"frame":360,"set":{"bubbles.remove":"chk","view.yaw":0}}
+ ]}

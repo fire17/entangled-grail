@@ -1,0 +1,50 @@
+{
+ "name": "view-orbit",
+ "note": "the view orbits the orb 90\u00b0 (yaw) with a tilt, then zooms in (orb stays in frame); two bubbles ride along in 3D",
+ "events": [
+  {
+   "frame": 300,
+   "set": {
+    "bubbles.add": {
+     "id": "p",
+     "pos": {
+      "x": 1000,
+      "y": 400,
+      "z": 0
+     },
+     "radius": 60
+    }
+   }
+  },
+  {
+   "frame": 300,
+   "set": {
+    "bubbles.add": {
+     "id": "q",
+     "pos": {
+      "x": 640,
+      "y": 400,
+      "z": 380
+     },
+     "radius": 50,
+     "palette": "swap"
+    }
+   }
+  },
+  {
+   "frame": 400,
+   "set": {
+    "view.yaw": 90,
+    "view.pitch": 20
+   },
+   "duration": 180
+  },
+  {
+   "frame": 600,
+   "set": {
+    "view.zoom": 1.5
+   },
+   "duration": 120
+  }
+ ]
+}

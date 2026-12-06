@@ -1,0 +1,2 @@
+{ "note": "lead check: pair at 640 px, bridge.width 1, bridge.alpha 1 from f300 (ext enabled); compare stills at f600",
+  "events": [ { "frame": 300, "set": { "pair.enabled": 1, "pair.distance": 640, "bridge.width": 1, "bridge.alpha": 1 } } ] }

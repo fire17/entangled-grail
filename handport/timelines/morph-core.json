@@ -1,0 +1,7 @@
+{ "note": "class C changes (shader recompile, sim state kept) mixed with class A tweens: sphere core -> cube, shell motion 2 -> 0, palette to blue",
+  "events": [
+    { "frame": 90,  "set": { "core.type": 2 } },
+    { "frame": 150, "set": { "palette.own.c1": "#3fa9ff", "palette.own.bg": "#06080d" }, "duration": 120, "easing": "inOutSine" },
+    { "frame": 210, "set": { "motion.type1": 0 } },
+    { "frame": 300, "set": { "radius.scale": 1.2, "motion.curlStrength1": 2.5 }, "duration": 90 }
+  ] }

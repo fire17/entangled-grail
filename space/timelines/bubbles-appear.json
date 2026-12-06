@@ -1,0 +1,7 @@
+{"name":"bubbles-appear","note":"4 small bubbles bud out of the orb around it in 3D and drift (orb centre = 640,400 CSS px; R≈215)",
+ "events":[
+  {"frame":300,"set":{"bubbles.add":{"id":"a","pos":{"x":1000,"y":250,"z":80},"radius":60}}},
+  {"frame":330,"set":{"bubbles.add":{"id":"b","pos":{"x":300,"y":200,"z":-120},"radius":50}}},
+  {"frame":360,"set":{"bubbles.add":{"id":"c","pos":{"x":330,"y":620,"z":150},"radius":70}}},
+  {"frame":390,"set":{"bubbles.add":{"id":"d","pos":{"x":960,"y":610,"z":-60},"radius":45,"palette":"swap"}}}
+ ]}

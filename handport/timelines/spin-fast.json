@@ -1,0 +1,2 @@
+{ "note": "lead check: rotation.offsetY fast (2 rad in 60 frames = 2 rad/s, UNCLAMPED via unclamped option not available in timeline → set limits first) with walk.speed left at 1",
+  "events": [ { "frame": 300, "set": { "rotation.offsetY": 0 } }, { "frame": 360, "set": { "rotation.offsetY": 2.0 }, "duration": 60 } ] }

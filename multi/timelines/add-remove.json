@@ -1,0 +1,14 @@
+{ "frames": 760,
+  "note": "live N changes after formation: 3 linked orbs (formed by f300) -> add orb 3 at f320 (fades in, linked to 1) -> add orbs 4 and 5 at f420 (ring of 6) -> remove orb 0 at f560 (fades out; its particles go to the others) -> 5 orbs",
+  "events": [
+    { "frame": 1,   "set": { "orbs.0.pos": [330, 230], "orbs.0.size": 420 } },
+    { "frame": 2,   "set": { "orbs.add": { "x": 950, "y": 230, "size": 420, "palette": ["#3c64ff", "#e8f0ff"] } } },
+    { "frame": 3,   "set": { "orbs.add": { "x": 640, "y": 590, "size": 420, "palette": ["#ff2a55", "#ffd8b0"] } } },
+    { "frame": 4,   "set": { "links": [[0, 1], [1, 2], [2, 0]] } },
+    { "frame": 320, "set": { "orbs.add": { "x": 1120, "y": 560, "size": 420, "palette": ["#21d07a", "#e0ffe8"] } } },
+    { "frame": 321, "set": { "links": [[0, 1], [1, 2], [2, 0], [1, 3]] } },
+    { "frame": 420, "set": { "orbs.add": { "x": 160, "y": 560, "size": 420, "palette": ["#b04cff", "#f0e0ff"] } } },
+    { "frame": 421, "set": { "orbs.add": { "x": 640, "y": 110, "size": 420, "palette": ["#ffd21f", "#fff6d0"] } } },
+    { "frame": 422, "set": { "links": [[0, 1], [1, 2], [2, 0], [1, 3], [0, 4], [4, 2], [5, 0], [5, 1]] } },
+    { "frame": 560, "set": { "orbs.remove": 0 } }
+  ] }

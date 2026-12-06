@@ -1,0 +1,8 @@
+{"note":"image legibility comparison on our own procedural eye.png (f300 add, sheet at f560): A = current default; B = threshold/contrast + 75% content particles; C = B + bigger bubble and disc",
+ "events":[
+  {"frame":300,"set":{"bubbles.add":[
+    {"id":"A","pos":{"x":200,"y":400,"z":0},"radius":120,"image":"assets/eye.png"},
+    {"id":"B","pos":{"x":640,"y":130,"z":200},"radius":120,"image":"assets/eye.png","share":0.75,"imageOpts":{"threshold":0.5,"contrast":16,"edges":0.3}},
+    {"id":"C","pos":{"x":1070,"y":400,"z":0},"radius":165,"image":"assets/eye.png","share":0.8,"disc":0.85,"imageOpts":{"threshold":0.5,"contrast":16,"edges":0.3}}
+  ]}}
+ ]}

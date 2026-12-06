@@ -1,0 +1,10 @@
+{ "frames": 620,
+  "note": "3 orbs on one canvas: orb 0 = this window's orb, moved to the left; orbs 1 and 2 fade in (own palettes); links 0-1, 1-2, 2-0; they approach (tethers appear), then close in until they merge. Preload ends ~f250.",
+  "events": [
+    { "frame": 1,   "set": { "orbs.0.pos": [330, 260], "orbs.0.size": 560 } },
+    { "frame": 2,   "set": { "orbs.add": { "x": 950, "y": 260, "size": 560, "palette": ["#3c64ff", "#e8f0ff"] } } },
+    { "frame": 3,   "set": { "orbs.add": { "x": 640, "y": 640, "size": 560, "palette": ["#ff2a55", "#ffd8b0"] } } },
+    { "frame": 4,   "set": { "links": [[0, 1], [1, 2], [2, 0]] } },
+    { "frame": 330, "set": { "orbs.0.pos": [500, 330], "orbs.1.pos": [780, 330], "orbs.2.pos": [640, 560] }, "duration": 140, "easing": "inOutCubic" },
+    { "frame": 500, "set": { "orbs.0.pos": [585, 370], "orbs.1.pos": [695, 370], "orbs.2.pos": [640, 465] }, "duration": 80, "easing": "inOutCubic" }
+  ] }

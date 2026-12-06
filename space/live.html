@@ -1,0 +1,20 @@
+<html>
+	<head>
+		<title>entangled — live replica</title>
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<!-- A study of "Entangled" © Bjørn Staal (fxhash VERTEX 2024), see ../NOTICE.md -->
+		<!-- Live entry: real clock, control panel on. Redirects to index.html?…&panel=1 keeping any params you pass. -->
+		<script>
+			const p = new URLSearchParams(location.search);
+			if (!p.get('iter') && !p.get('fxiteration')) p.set('iter', '250');
+			if (!p.get('chain') && !p.get('fxchain')) p.set('chain', 'ETHEREUM');
+			if (!p.get('noshuffle')) p.set('noshuffle', '1');
+			p.set('panel', '1');
+			// single-window live page: wipe ghost entries left by tabs that closed without beforeunload (they would act as
+			// 'unpaired orbs' and repel this orb's particles). Same as the original controller.js ?fresh=1. index.html is untouched.
+			try { localStorage.removeItem('windows'); localStorage.removeItem('count'); localStorage.removeItem('raPolylines'); } catch (e) {}
+			location.replace('index.html?' + p.toString());
+		</script>
+	</head>
+	<body style="background:#1d1d1d"></body>
+</html>

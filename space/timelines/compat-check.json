@@ -1,0 +1,2 @@
+{"note":"compat: settings present but unset — a plain bubble + a text bubble + yaw on space-dev must be pixel-identical to served 990b488 at f360 and f600",
+ "events":[{"frame":300,"set":{"bubbles.add":[{"id":"c1","pos":{"x":1000,"y":300,"z":0},"radius":80},{"id":"c2","pos":{"x":280,"y":520,"z":60},"radius":110,"text":"HELLO"}],"view.yaw":20}}]}

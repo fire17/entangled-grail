@@ -1,0 +1,2 @@
+{ "note": "lead check: walk.speed held CONSTANT 1.25 from f300 (ext enabled); compare stills at f500 with walk.speed 1.0 constant (walk-const-100.json)",
+  "events": [ { "frame": 300, "set": { "walk.speed": 1.25 } } ] }

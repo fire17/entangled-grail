@@ -1,0 +1,19 @@
+<html>
+	<head>
+		<title>entangled — live, many orbs</title>
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<!-- A study of "Entangled" © Bjørn Staal (fxhash VERTEX 2024), see ../NOTICE.md -->
+		<!-- Live entry for N orbs: real clock, control panel on (with the Orbs section), default scene = three linked orbs.
+		     Redirects to index.html?…&panel=1&orbs=three keeping any params you pass. ?orbs=one for a single orb. -->
+		<script>
+			const p = new URLSearchParams(location.search);
+			if (!p.get('iter') && !p.get('fxiteration')) p.set('iter', '250');
+			if (!p.get('chain') && !p.get('fxchain')) p.set('chain', 'ETHEREUM');
+			if (!p.get('noshuffle')) p.set('noshuffle', '1');
+			if (!p.get('orbs')) p.set('orbs', 'three');
+			p.set('panel', '1');
+			location.replace('index.html?' + p.toString());
+		</script>
+	</head>
+	<body style="background:#1d1d1d"></body>
+</html>

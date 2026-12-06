@@ -1,0 +1,6 @@
+{ "note": "same-owner pair on one canvas: line web visible, approach -> merge (colour swap + merge turbulence) -> separate",
+  "events": [
+    { "frame": 0,   "set": { "pair.enabled": 1, "pair.distance": 700, "pair.sameOwner": 1 } },
+    { "frame": 150, "set": { "pair.distance": 60 },  "duration": 150, "easing": "inOutCubic" },
+    { "frame": 400, "set": { "pair.distance": 760 }, "duration": 120, "easing": "inOutCubic" }
+  ] }

@@ -1,0 +1,2 @@
+{ "note": "control: extension enabled with walk.speed 1.0 from f300",
+  "events": [ { "frame": 300, "set": { "walk.speed": 1 } } ] }

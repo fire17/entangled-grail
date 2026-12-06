@@ -1,0 +1,7 @@
+{ "note": "v8 per-layer: outer (surrounding) particles speed up + grow + brighten while the shell and core stay calm; then the reverse",
+  "events": [
+    { "frame": 300, "set": { "layer.outer.speed": 1, "layer.shell.speed": 1 } },
+    { "frame": 330, "set": { "layer.outer.speed": 3, "layer.outer.radius": 1.25, "layer.outer.alpha": 1.8 }, "duration": 20 },
+    { "frame": 450, "set": { "layer.outer.speed": 1, "layer.outer.radius": 1, "layer.outer.alpha": 1 }, "duration": 30 },
+    { "frame": 500, "set": { "layer.shell.speed": 2.5, "layer.shell.alpha": 1.6 }, "duration": 20 }
+  ] }

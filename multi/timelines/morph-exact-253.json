@@ -1,0 +1,2 @@
+{ "note": "proof: boot 250, exact live morph to 253 at frame 120; compare with a page booted at 253 at the same frames",
+  "events": [ { "frame": 120, "set": { "iteration.morph": 253 }, "duration": 60 } ] }
