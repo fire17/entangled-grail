@@ -22,6 +22,9 @@ const WINDOW = 30, SLOW = 1.18, FAST = 1.05, DOWN_AFTER = 2000, UP_AFTER = 5000,
 export function createGovernor({ pinned = false, targetMs = 1000 / 60 } = {}) {
 	const q = new URLSearchParams(location.search).get('gov');
 	const off = pinned || q === 'off';
+	// TEST ONLY: ?gov_k=<n> forces n physics steps per displayed frame (also in preview/headless and during preload) and holds the
+	// quality level at 0, so a run on a slower virtual clock can be compared step for step with a 60-step run. Absent = no effect.
+	const kq = new URLSearchParams(location.search).get('gov_k'), forcedK = kq !== null && /^[1-8]$/.test(kq) ? +kq : null;
 	const forced = !off && q !== null && /^\d+$/.test(q) ? Math.min(+q, LEVELS.length - 1) : null;
 	let level = forced ?? 0, why = off ? (pinned ? 'idle (preview/headless)' : 'off (?gov=off)') : forced !== null ? 'forced (?gov=' + q + ')' : 'start';
 	const win = []; let last = 0, med = 0, slowSince = null, fastSince = null, lastChange = -1e9, lastUp = -1e9, upBlockedUntil = 0, backoff = 10000;
@@ -35,7 +38,7 @@ export function createGovernor({ pinned = false, targetMs = 1000 / 60 } = {}) {
 			last = now;
 			if (win.length < WINDOW) return;
 			med = median();
-			if (off || forced !== null) return;
+			if (off || forced !== null || forcedK !== null) return;
 			const slow = med > targetMs * SLOW, fast = med < targetMs * FAST;
 			if (slow) { fastSince = null; slowSince ??= now; } else if (fast) { slowSince = null; fastSince ??= now; } else slowSince = fastSince = null;
 			if (slow && level < LEVELS.length - 1 && now - slowSince > DOWN_AFTER && now - lastChange > MIN_GAP) {
@@ -47,6 +50,7 @@ export function createGovernor({ pinned = false, targetMs = 1000 / 60 } = {}) {
 		},
 		/** physics steps for this displayed frame (1 = the original path); speed = time.speed (1 when unset) */
 		steps(speed = 1, preloading = false) {
+			if (forcedK !== null) return (k = forcedK);
 			if (off || !med || preloading || speed <= 1 && med < 1000 / 45) return (k = 1);
 			const interval = med < 12 ? 2 * med : med;                       // the original's >80 fps rule runs update() every 2nd rAF
 			const now = performance.now();

@@ -466,7 +466,7 @@ function rafLoop() { // ea
 		if (!(S.fps > 80 && S.rafCount % 2 == 0)) {
 			// lever F: k physics steps per displayed frame (k = 1 = the original path). Sub-steps get the wall clock interpolated between
 			// the previous update and now, advance S.frame, and skip the draw; only the last step renders.
-			try { const k = S.paused || isPreview() ? 1 : GOV.steps(S.overrides.timeSpeed ?? 1, !!S.isPreLoading);
+			try { const k = S.paused ? 1 : GOV.steps(S.overrides.timeSpeed ?? 1, !!S.isPreLoading); // pinned (preview/headless, ?gov=off) → 1 unless ?gov_k
 				if (k === 1) update();
 				else { const r1 = secondsSinceMidnight(), r0 = S.lastRawTime ?? r1;
 					for (let i = 1; i <= k; i++) { S.subRaw = r0 + (r1 - r0) * i / k; S.noRender = i < k; update(); }
