@@ -175,3 +175,35 @@ font:15px system-ui,-apple-system,sans-serif;color:#ece8de;background:rgba(18,18
 	}, 300);
 	setTimeout(() => { if (!btn) clearInterval(iv); }, 120000);
 })();
+
+// Visible credit (licensing): a quiet "i" button in the top-left corner (44 px touch target) that opens a small card naming
+// the original artwork and linking to the notice. DOM only, never the canvas (the gate reads the canvas). Top-left is free on
+// every width: the panel sits top-right on desktop and docks at the bottom on phones; the bar, button and sheet are at the bottom.
+(function credit() {
+	if (document.getElementById('lhg-credit')) return;
+	const st = document.createElement('style');
+	st.textContent = `#lhg-credit{position:fixed;left:8px;top:8px;z-index:10002;font:var(--lhg-fs,12px)/1.45 var(--lhg-font,system-ui,-apple-system,sans-serif)}
+#lhg-credit .i{box-sizing:border-box;width:44px;height:44px;padding:0;margin:0;border:0;background:none;cursor:pointer;display:grid;place-items:center;-webkit-tap-highlight-color:transparent}
+#lhg-credit .i span{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;border:1px solid var(--lhg-line,rgba(255,255,255,.14));
+ color:var(--lhg-fg-faint,#857f73);background:rgba(18,18,22,.45);font:italic 600 13px/1 Georgia,'Times New Roman',serif}
+#lhg-credit .i:hover span,#lhg-credit .i[aria-expanded=true] span{color:var(--lhg-fg,#ece8de);border-color:var(--lhg-fg-faint,#857f73)}
+#lhg-credit .i:focus{outline:none}#lhg-credit .i:focus-visible span{box-shadow:0 0 0 2px var(--lhg-accent,#e0a23a)}
+#lhg-credit .card{display:none;margin:0 0 0 6px;box-sizing:border-box;width:min(300px,calc(100vw - 28px));padding:10px 12px;border-radius:var(--lhg-radius,10px);
+ background:var(--lhg-bg,rgba(18,18,22,.78));border:1px solid var(--lhg-line,rgba(255,255,255,.14));color:var(--lhg-fg-dim,#b9b3a6);
+ -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 6px 24px rgba(0,0,0,.35)}
+#lhg-credit.open .card{display:block}#lhg-credit .card p{margin:0 0 6px}#lhg-credit .card b{color:var(--lhg-fg,#ece8de);font-weight:600}
+#lhg-credit .card a{color:var(--lhg-accent,#e0a23a);text-decoration:none;display:inline-block;padding:4px 0;margin-right:14px}#lhg-credit .card a:hover{text-decoration:underline}`;
+	document.head.appendChild(st);
+	const box = document.createElement('div'); box.id = 'lhg-credit';
+	box.innerHTML = '<button type="button" class="i" aria-expanded="false" aria-controls="lhg-credit-card" title="About this piece" aria-label="About this piece"><span>i</span></button>' +
+		'<div class="card" id="lhg-credit-card" role="dialog" aria-label="Credits"><p>A study of <b>“Entangled”</b> by <b>Bjørn Staal</b> (fxhash VERTEX 2024).</p>' +
+		'<a href="../NOTICE.md">Credits and licences</a><a href="../about.html">All pages</a></div>';
+	const btn = box.querySelector('.i');
+	const show = on => { box.classList.toggle('open', on); btn.setAttribute('aria-expanded', String(on)); };
+	btn.addEventListener('click', () => show(!box.classList.contains('open')));
+	box.addEventListener('mousemove', e => e.stopPropagation());   // same guard as the bar: the original controller cancels window mousemoves
+	document.addEventListener('keydown', e => { if (e.key === 'Escape' && box.classList.contains('open')) show(false); });
+	document.addEventListener('pointerdown', e => { if (box.classList.contains('open') && !box.contains(e.target)) show(false); }, { passive: true });
+	const add = () => document.body.appendChild(box);
+	if (document.body) add(); else addEventListener('DOMContentLoaded', add, { once: true });
+})();

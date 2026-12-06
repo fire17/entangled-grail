@@ -53,8 +53,9 @@ const CSS = `
 #lhg-dilation .dn{grid-area:dn}#lhg-dilation .up{grid-area:up}#lhg-dilation .rst{grid-area:rst;color:var(--lhg-tick-home)}
 @media (max-width:640px){#lhg-dilation{bottom:calc(var(--lhg-sheet, 0px) + 12px)}}
 @media (max-width:480px){#lhg-dilation{left:10px;transform:none;width:calc(100vw - 32px - var(--lhg-toggle-w, 96px));padding:4px 8px 2px;gap:0 4px;
- grid-template-columns:minmax(0,1fr) auto auto auto;grid-template-areas:"lbl dn val up" "trk trk trk trk"}
- #lhg-dilation .lbl{font-size:var(--lhg-fs-sm)}#lhg-dilation .val{min-width:3.1em;text-align:center}#lhg-dilation .rst{display:none}}
+ grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"lbl lbl lbl" "dn val up" "trk trk trk"}
+ #lhg-dilation .lbl{font-size:var(--lhg-fs-sm);line-height:1.3;overflow:visible;text-overflow:clip;text-align:center;padding-top:1px}
+ #lhg-dilation .val{min-width:3.1em;text-align:center}#lhg-dilation .rst{display:none}}
 `;
 
 /** call once after window.LHG exists (and after installUrlState, so a shared s.time.speed is already applied) */
