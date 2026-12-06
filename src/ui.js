@@ -15,8 +15,13 @@ export const UI_CSS = `
  --lhg-radius:10px;
  --lhg-track:4px;--lhg-thumb:14px;--lhg-thumb-lg:24px;--lhg-hit:26px;
  --lhg-tick:rgba(236,232,222,.55);--lhg-tick-home:var(--lhg-accent);
+ --lhg-material:rgba(30,30,34,.56);--lhg-material-blur:24px;--lhg-hairline:rgba(255,255,255,.14);--lhg-fill:rgba(255,255,255,.08);
+ --lhg-fill-hover:rgba(255,255,255,.14);--lhg-on-accent:#1b1406;--lhg-radius-lg:22px;
+ --lhg-shadow:0 1px 0 rgba(255,255,255,.06) inset,0 24px 60px -12px rgba(0,0,0,.55),0 8px 20px -8px rgba(0,0,0,.4);
+ --lhg-spring:cubic-bezier(.34,1.4,.64,1);--lhg-ease:cubic-bezier(.2,.8,.2,1);--lhg-dur:220ms;
 }
 @media (pointer:coarse){:root{--lhg-fs:14px;--lhg-fs-sm:12px;--lhg-thumb:22px;--lhg-thumb-lg:28px;--lhg-hit:44px}}
+@media (prefers-reduced-motion:reduce){:root{--lhg-dur:0ms}}
 .lhg-range{-webkit-appearance:none;appearance:none;background:transparent;height:var(--lhg-hit);margin:0;cursor:pointer;touch-action:none}
 .lhg-range:disabled{cursor:not-allowed}
 .lhg-range::-webkit-slider-runnable-track{height:var(--lhg-track);border-radius:calc(var(--lhg-track) / 2);background:var(--lhg-line)}

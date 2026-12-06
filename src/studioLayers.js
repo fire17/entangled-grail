@@ -13,20 +13,20 @@ const NAMES = { s: 'S', m: 'M', l: 'L' };
 const nice = k => NAMES[k] || k.charAt(0).toUpperCase() + k.slice(1);
 
 const CSS = `
-#lhg-studio .lay{margin-top:12px;border-top:1px solid var(--lhg-line);padding-top:10px}
-#lhg-studio .lay>summary{list-style:none;cursor:pointer;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--lhg-fg-faint);
+#lhg-studio .lay{margin-top:14px;border-top:.5px solid var(--lhg-hairline);padding-top:8px}
+#lhg-studio .lay>summary{list-style:none;cursor:pointer;font-size:13px;font-weight:600;letter-spacing:.04em;font-variant:all-small-caps;color:var(--lhg-fg-dim);
  display:flex;align-items:center;gap:8px;min-height:32px;-webkit-tap-highlight-color:transparent}
 #lhg-studio .lay>summary::-webkit-details-marker{display:none}
 #lhg-studio .lay>summary::after{content:'';width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;
  transform:rotate(45deg) translateY(-2px);transition:transform .2s}
 #lhg-studio .lay[open]>summary::after{transform:rotate(225deg) translateY(-1px)}
-#lhg-studio .seg{display:flex;padding:3px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid var(--lhg-line);margin:6px 0 4px}
-#lhg-studio .seg button{flex:1;height:36px;border:0;border-radius:9px;background:none;color:var(--lhg-fg-dim);font:500 15px/1 var(--lhg-font);
- cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background-color .2s,color .2s}
-#lhg-studio .seg button[aria-pressed=true]{background:rgba(255,255,255,.16);color:var(--lhg-fg)}
+#lhg-studio .seg{display:flex;padding:2px;border-radius:10px;background:rgba(118,118,128,.24);margin:6px 0 6px}
+#lhg-studio .seg button{flex:1;height:34px;border:0;border-radius:8px;background:none;color:var(--lhg-fg-dim);font:500 15px/1 var(--lhg-font);letter-spacing:-.01em;
+ cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background-color var(--lhg-dur) var(--lhg-ease),color var(--lhg-dur) var(--lhg-ease),box-shadow var(--lhg-dur) var(--lhg-ease)}
+#lhg-studio .seg button[aria-pressed=true]{background:rgba(255,255,255,.2);color:var(--lhg-fg);box-shadow:0 3px 8px rgba(0,0,0,.18),0 .5px 0 rgba(255,255,255,.12) inset}
 #lhg-studio .seg button[aria-disabled=true]{opacity:.4}
-#lhg-studio .axis{display:grid;grid-template-columns:84px 1fr;align-items:center;gap:8px;margin-top:8px}
-#lhg-studio .axis>span{font-size:13px;letter-spacing:.04em;color:var(--lhg-fg-faint)}
+#lhg-studio .axis{display:grid;grid-template-columns:84px 1fr;align-items:center;gap:10px;margin-top:10px}
+#lhg-studio .axis>span{font-size:13px;color:var(--lhg-fg-dim)}
 #lhg-studio .axis .row{flex-wrap:nowrap}
 #lhg-studio .chip.sm{height:36px;padding:0 14px;font-size:15px;border-radius:18px}
 #lhg-studio .chip.sm.busy{color:var(--lhg-fg-dim);background:rgba(255,255,255,.1);animation:lhg-busy 1s ease-in-out infinite alternate}

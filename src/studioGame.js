@@ -20,20 +20,25 @@ const key = (a, b) => [a, b].sort().join('+');
 const STORE = 'lhg.studio.found';
 
 const CSS = `
-#lhg-studio .game{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+#lhg-studio .game{display:flex;align-items:center;gap:8px;margin-top:14px;padding-top:12px;border-top:.5px solid var(--lhg-hairline);flex-wrap:wrap}
 #lhg-studio .game .count{flex:1;min-width:120px;font-size:13px;color:var(--lhg-fg-faint);font-variant-numeric:tabular-nums}
-#lhg-studio .game button{height:36px;padding:0 14px;border-radius:18px;border:1px solid var(--lhg-line);background:rgba(255,255,255,.06);
- color:var(--lhg-fg);font:500 15px/1 var(--lhg-font);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .28s cubic-bezier(.34,1.56,.64,1)}
-#lhg-studio .game button:active{transform:scale(.95)}
+#lhg-studio .game button{height:36px;padding:0 16px;border-radius:18px;border:.5px solid var(--lhg-hairline);background:var(--lhg-fill);
+ color:var(--lhg-fg);font:500 15px/1 var(--lhg-font);letter-spacing:-.01em;cursor:pointer;-webkit-tap-highlight-color:transparent;
+ transition:background-color var(--lhg-dur) var(--lhg-ease),transform calc(var(--lhg-dur) * 1.4) var(--lhg-spring)}
+@media (hover:hover){#lhg-studio .game button:hover{background:var(--lhg-fill-hover)}}
+#lhg-studio .game button:active{transform:scale(.95);transition-duration:80ms}
+#lhg-studio .game .surprise{background:var(--lhg-accent);border-color:transparent;color:var(--lhg-on-accent)}
 @media (pointer:coarse){#lhg-studio .game button{height:44px}}
 @media (max-width:640px){#lhg-studio:not(.full) .game{display:none}}
-#lhg-expr{position:fixed;left:50%;top:max(18px,env(safe-area-inset-top));transform:translate(-50%,-6px);z-index:9999;pointer-events:none;
- font:600 22px/1.2 var(--lhg-font);letter-spacing:-.01em;color:var(--lhg-fg);text-align:center;text-shadow:0 2px 18px rgba(0,0,0,.6);
- opacity:0;transition:opacity .5s ease,transform .5s cubic-bezier(.2,.8,.2,1);max-width:calc(100vw - 32px)}
-#lhg-expr small{display:block;font:500 13px/1.4 var(--lhg-font);letter-spacing:.06em;text-transform:uppercase;color:var(--lhg-fg-dim)}
-#lhg-expr.show{opacity:1;transform:translate(-50%,0)}
+#lhg-expr{position:fixed;left:50%;top:max(28px,calc(env(safe-area-inset-top) + 12px));transform:translate(-50%,-8px) scale(.98);z-index:9999;pointer-events:none;
+ font:700 28px/1.15 var(--lhg-font);letter-spacing:-.02em;color:var(--lhg-fg);text-align:center;text-shadow:0 2px 24px rgba(0,0,0,.55);
+ -webkit-font-smoothing:antialiased;opacity:0;filter:blur(6px);
+ transition:opacity .6s var(--lhg-ease,ease),transform .7s var(--lhg-ease,ease),filter .6s var(--lhg-ease,ease);max-width:calc(100vw - 32px)}
+#lhg-expr small{display:block;margin-bottom:4px;font:600 13px/1.4 var(--lhg-font);letter-spacing:.04em;font-variant:all-small-caps;color:var(--lhg-fg-dim)}
+#lhg-expr.show{opacity:1;filter:none;transform:translate(-50%,0) scale(1)}
+@media (max-width:640px){#lhg-expr{font-size:24px}}
 #lhg-expr .new{color:var(--lhg-accent)}
-@media (prefers-reduced-motion:reduce){#lhg-expr{transition:opacity .2s}#lhg-studio .game button{transition:none}}
+@media (prefers-reduced-motion:reduce){#lhg-expr{transition:opacity .2s;filter:none;transform:translate(-50%,0)}#lhg-studio .game button{transition:none}}
 `;
 
 /** studio: { ids(), moods(), setMoods(ids[]), canUse(id) }. Returns { onChange(ids) } for the Studio to call after every
