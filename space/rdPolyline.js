@@ -44,6 +44,7 @@ export class RDPolyline {
 	#done = false; #state; #frame; #rdSteps; #scale; #progression; #renderer; #scene; #rd; #tracer; #initTex; #accVar; #velInitTex; #velVar;
 	#posInitTex; #posVar; #xyzInitTex; #xyzVar; #points; #rawPoints; #polyline; #line; #loaded; #localStore; #numVerts; #id; #rdParams; #saveLocal;
 	#tracerStep; #debug; #F;
+	#fx; #fy; #fz; #fid; #nAlive = 0; #cx = 0; #cy = 0; #cz = 0; // EFF3a flat ordering state
 	#retried = false; #fallback = false; #diag = ''; // empty-readback guard + ?diag=1 probe text
 	/** featureSet: optional — another iteration's features (live exact morph); default = this page's (original behaviour) */
 	constructor(renderer, scene, id, rdParams, numVerts, useLocal = false, debug = false, featureSet = null) {
@@ -161,23 +162,35 @@ export class RDPolyline {
 				this.#state = 3;
 			} else if (3 == this.#state) {
 				let cur;
-				if (0 == this.#polyline.length) { cur = this.#rawPoints[0]; this.#rawPoints.splice(0, 1); this.#polyline.push(cur); }
+				// EFF3a: identical result to the original splice loop (CPU-verified: same output order on random, tied, duplicate and
+				// far-apart inputs, and on real tracer dumps 250/253/58: tools/nn-order-equiv.mjs, nn-real.mjs). Flat copies of the same
+				// coordinates (Vector3 holds JS doubles; so do these Float64Arrays) + each point's index, kept CONTIGUOUS in original order;
+				// removing one shifts the tail left (copyWithin) = exactly what splice did. So the scan, the strict `<`, best = 1e7 and
+				// bestK = 0 are unchanged. Distance = Math.sqrt(dx*dx + dy*dy + dz*dz), dx = p - cur: the same expression and order as
+				// Vector3.clone().sub(cur).length(). The polyline receives the same Vector3 objects as before.
+				// Built on the first ordering frame (polyline empty), so a crash-fix fallback that replaces #rawPoints is flattened too.
+				if (0 == this.#polyline.length) { const n = this.#rawPoints.length; this.#fx = new Float64Array(n); this.#fy = new Float64Array(n); this.#fz = new Float64Array(n); this.#fid = new Int32Array(n); this.#nAlive = n;
+					for (let k = 0; k < n; k++) { const v = this.#rawPoints[k]; this.#fx[k] = v.x; this.#fy[k] = v.y; this.#fz[k] = v.z; this.#fid[k] = k; } }
+				const fx = this.#fx, fy = this.#fy, fz = this.#fz, fid = this.#fid;
+				const remove = k => { const n = this.#nAlive; fx.copyWithin(k, k + 1, n); fy.copyWithin(k, k + 1, n); fz.copyWithin(k, k + 1, n); fid.copyWithin(k, k + 1, n); this.#nAlive = n - 1; };
+				if (0 == this.#polyline.length) { cur = this.#rawPoints[fid[0]]; this.#cx = fx[0]; this.#cy = fy[0]; this.#cz = fz[0]; remove(0); this.#polyline.push(cur); }
 				else cur = this.#polyline[this.#polyline.length - 1];
-				Math.ceil(mapRange(this.#rawPoints.length, 3e3, 0, 20, 250, true)); // unused
+				Math.ceil(mapRange(this.#nAlive, 3e3, 0, 20, 250, true)); // unused
 				let t = Date.now(), spent = 0;
-				for (; this.#rawPoints.length > 0 && spent < 10;) {
+				for (; this.#nAlive > 0 && spent < 10;) {
+					const cx = this.#cx, cy = this.#cy, cz = this.#cz, n = this.#nAlive;
 					let best = 1e7, bestK = 0;
-					for (let k = 0, n = this.#rawPoints.length; k < n; k++) {
-						const d = this.#rawPoints[k].clone().sub(cur).length();
+					for (let k = 0; k < n; k++) {
+						const dx = fx[k] - cx, dy = fy[k] - cy, dz = fz[k] - cz, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
 						if (d < best) { best = d; bestK = k; }
 					}
-					cur = this.#rawPoints[bestK];
-					this.#rawPoints.splice(bestK, 1);
+					cur = this.#rawPoints[fid[bestK]]; this.#cx = fx[bestK]; this.#cy = fy[bestK]; this.#cz = fz[bestK];
+					remove(bestK);
 					this.#polyline.push(cur);
 					const now = Date.now();
 					spent += now - t; t = now;
 				}
-				if (0 == this.#rawPoints.length) { benchmarkTo('reorder'); this.#state = 4; }
+				if (0 == this.#nAlive) { this.#rawPoints = []; benchmarkTo('reorder'); this.#state = 4; }
 			} else if (4 == this.#state) {
 				benchmarkFrom('simplify');
 				const out = [];
@@ -312,7 +325,8 @@ export class RDPolyline {
 	}
 	isDone() { return this.#done; }
 	/** read-only preload progress for the ?diag=1 overlay (no side effects) + the readback probe text + fallback flag */
-	get progress() { return { state: this.#state, rdSteps: this.#rdSteps, tracerStep: this.#tracerStep, rawPoints: this.#rawPoints ? this.#rawPoints.length : 0,
+	get progress() { return { state: this.#state, rdSteps: this.#rdSteps, tracerStep: this.#tracerStep,
+		rawPoints: this.#state === 3 && this.#fx ? this.#nAlive : (this.#rawPoints ? this.#rawPoints.length : 0),   // = points still to order (EFF3a)
 		polyline: this.#polyline ? this.#polyline.length : 0, fallback: this.#fallback, diag: this.#diag }; }
 	getPolylineVertices() { return this.#polyline; }
 	renderDebug() { this.#rd.renderToScreen(); }
