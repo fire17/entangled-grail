@@ -46,7 +46,7 @@ const SECTIONS = [
 ];
 
 const CSS = `
-#lhg-panel{position:fixed;top:12px;right:12px;width:320px;max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);overflow:auto;z-index:10000;
+#lhg-panel{position:fixed;top:12px;right:12px;width:320px;max-width:calc(100vw - 24px);max-height:calc(100vh - 44px - max(var(--lhg-dock, 0px), 56px));max-height:calc(100dvh - 44px - max(var(--lhg-dock, 0px), 56px));overflow:auto;z-index:10000;
  background:var(--lhg-bg);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:var(--lhg-fg);
  font:var(--lhg-fs)/1.4 var(--lhg-font);font-variant-numeric:tabular-nums;border:1px solid var(--lhg-line);border-radius:var(--lhg-radius);
  padding:10px 12px;box-shadow:0 8px 30px rgba(0,0,0,.35);overscroll-behavior:contain;user-select:none;-webkit-user-select:none}
