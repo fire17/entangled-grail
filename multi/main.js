@@ -425,8 +425,10 @@ function update() { // Zt — one simulation + render frame
 		// framebuffer's attachment types once → window.__effDepthCheck; the default path never queries it.
 		{ const gl = renderer.getContext();
 			if (DIAG_DEPTH && window.__effDepthCheck === undefined) { try { const t = gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE);
-				const ds = gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE);
-				window.__effDepthCheck = { depthAttachmentType: t, depthStencilAttachmentType: ds, RENDERBUFFER: gl.RENDERBUFFER, NONE: gl.NONE, invalidateSupported: !!gl.invalidateFramebuffer }; } catch (e) { window.__effDepthCheck = { error: String(e) }; } }
+				// STENCIL_ATTACHMENT, not DEPTH_STENCIL_ATTACHMENT: querying DEPTH_STENCIL when depth and stencil are different objects (or only
+				// depth is attached) raises INVALID_OPERATION and left 0x502 in the GL error queue (the ?diag=1 meter showed it)
+				const st = gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER, gl.STENCIL_ATTACHMENT, gl.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE);
+				window.__effDepthCheck = { depthAttachmentType: t, stencilAttachmentType: st, RENDERBUFFER: gl.RENDERBUFFER, NONE: gl.NONE, invalidateSupported: !!gl.invalidateFramebuffer }; } catch (e) { window.__effDepthCheck = { error: String(e) }; } }
 			if (gl.invalidateFramebuffer) gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]); }
 		const cu = comp.mesh.material.uniforms;
 		cu.map.value = comp.target.texture; cu.time.value = S.compositeTime; cu.width.value = S.canvasW; cu.height.value = S.canvasH;
