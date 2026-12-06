@@ -5,6 +5,8 @@
 // URL scheme (one query parameter per changed setting; only values that differ from the page's boot value appear):
 //   s.<path>=<value>          e.g.  s.grain=0  s.palette.own.c1=%23ff8800  s.layer.shell.spin=0.5  s.iteration.morph=74
 //   numbers are kept to 6 significant digits; colours as #rrggbb; booleans as 0/1; arrays/objects as JSON
+//   The URL holds the value IN FORCE (LHG.get read back at write time), never the requested one: a limit that clamps a
+//   request (e.g. time.speed max 1.5) is written as the clamped value; a tween or rate-limited glide is re-read until it lands.
 // Parameters this file never touches (kept as they are when it rewrites the URL):
 //   iter, fxiteration, chain, fxchain, noshuffle, panel, diag, orbs, gov, lhgset, lhg_* (and anything else not starting "s.")
 // Reserved for the 3D view (separate layer, src/view.js): v.<key>
@@ -30,17 +32,26 @@ export function installUrlState(LHG) {
 	if (!LHG || LHG.__urlState) return;
 	const boot = new Map();                       // path -> boot value (string form), captured the first time a path changes
 	const changed = new Map();                    // path -> current value (string form), in first-change order
-	let timer = 0, applying = false;
+	let timer = 0, applying = false, settleTries = 0;
+	const requested = new Map();                  // path -> requested value (string form); only to know when a glide has landed
 	const write = () => {
 		timer = 0;
 		const p = new URLSearchParams(location.search);
 		for (const k of [...p.keys()]) if (k.startsWith(PREFIX)) p.delete(k);
-		for (const [path, v] of changed) p.set(PREFIX + path, v);
+		let moving = false;
+		for (const path of [...changed.keys()]) {
+			if (path === 'iteration.morph') { p.set(PREFIX + path, changed.get(path)); continue; }
+			let now; try { now = enc(LHG.get(path)); } catch (e) { now = changed.get(path); }
+			if (now !== requested.get(path)) moving = true;          // still gliding toward the request (tween / slew): re-read later
+			if (boot.has(path) && boot.get(path) === now) { changed.delete(path); continue; }
+			changed.set(path, now); p.set(PREFIX + path, now);
+		}
 		const qs = p.toString().replace(/%2F/gi, '/').replace(/%2C/gi, ',');
 		const url = location.pathname + (qs ? '?' + qs : '') + location.hash;
 		if (url !== location.pathname + location.search + location.hash) history.replaceState(history.state, '', url);
+		if (moving && ++settleTries < 40) timer = setTimeout(write, 250); else settleTries = 0;   // stop after ~10 s (clamped values never reach the request)
 	};
-	const schedule = () => { if (applying) return; clearTimeout(timer); timer = setTimeout(write, 300); };
+	const schedule = () => { if (applying) return; clearTimeout(timer); settleTries = 0; timer = setTimeout(write, 300); };
 	const note = (path, value) => {
 		if (SKIP(path)) return;
 		if (path === 'iteration.morph') {             // a morph replaces palette + motion: drop earlier palette/motion entries
@@ -48,7 +59,7 @@ export function installUrlState(LHG) {
 			changed.delete(path); changed.set(path, enc(value)); return schedule();
 		}
 		const v = enc(value);
-		if (boot.has(path) && boot.get(path) === v) changed.delete(path); else changed.set(path, v);
+		requested.set(path, v); changed.set(path, v);   // the value written is read back from LHG.get at write time
 		schedule();
 	};
 	const origSet = LHG.set, origReset = LHG.reset;
@@ -62,7 +73,7 @@ export function installUrlState(LHG) {
 	};
 	LHG.reset = function (path) {
 		const r = origReset.call(this, path);
-		if (!path) changed.clear(); else changed.delete(path);
+		if (!path) { changed.clear(); requested.clear(); } else { changed.delete(path); requested.delete(path); }
 		schedule();
 		return r;
 	};
