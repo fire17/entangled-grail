@@ -41,7 +41,7 @@ const SECTIONS = [
 	['Live shape (per frame)', p => ['rotation.offsetY', 'rotation.offsetZ', 'core.scaleMul', 'walk.speed'].includes(p)],
 	['Layers (shell · outer · core · bridge · web)', p => p.startsWith('layer.')],
 	['Time', p => ['time.speed', 'paused'].includes(p)],
-	['View (camera) — drag empty space = orbit · shift-drag = pan · wheel = zoom · dbl-click = reset', p => /^view\.(yaw|pitch|roll|zoom|pan\.x|pan\.y|persp)$/.test(p)],
+	['View (camera) — drag = orbit · shift/right-drag = pan · wheel or pinch = zoom · double-click/tap = reset', p => /^view\.(yaw|pitch|roll|zoom|pan\.x|pan\.y|persp)$/.test(p)],
 ];
 
 const CSS = `

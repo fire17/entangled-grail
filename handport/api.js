@@ -400,6 +400,7 @@ export function installApi(ctx) {
 	}
 	function set(path, value, opts = {}) {
 		try {
+			if (window.__LHG_VIEW && window.__LHG_VIEW.handles(path)) return window.__LHG_VIEW.set(path, value, opts);   // view.* (src/view.js)
 			path = normPath(path);
 			const kind = kindOf(path);
 			if (path === 'iteration.morph') return opts.fast ? morphTo(value, opts) : morphExact(value, opts);
@@ -468,7 +469,7 @@ export function installApi(ctx) {
 		out.push({ path: 'iteration.morph', kind: 'morph', value: S.morphedTo ?? null, note: 'live EXACT morph to iteration N: palette+motion glide now; target RD path, line web, noise offsets and all literals swap in when its background preload finishes ({fast:true} = old approximate morph)' });
 		out.push({ path: 'iteration', kind: 'reload', value: Number(qs.get('iter') ?? qs.get('fxiteration') ?? 1) });
 		out.push({ path: 'chain', kind: 'reload', value: qs.get('chain') ?? qs.get('fxchain') ?? 'ETHEREUM' });
-		return out;
+		return window.__LHG_VIEW ? out.concat(window.__LHG_VIEW.list()) : out;
 	}
 	/**
 	 * Class D — live iteration morph WITHOUT reload. Applies iteration N's DNA:
@@ -622,7 +623,7 @@ export function installApi(ctx) {
 		return yes;
 	}
 
-	function get(path) { const v = current(normPath(path)); return v instanceof THREE.Color ? '#' + v.getHexString() : v; }
+	function get(path) { if (window.__LHG_VIEW && window.__LHG_VIEW.handles(path)) return window.__LHG_VIEW.get(path); const v = current(normPath(path)); return v instanceof THREE.Color ? '#' + v.getHexString() : v; }
 	/**
 	 * reset() with no path = back to the boot state of this page: cancels tweens/slews/timeline/pending morph, removes every
 	 * override, restores palette, motion params, the boot RD path + line web (if a morph swapped them), the pristine shader
@@ -668,6 +669,7 @@ export function installApi(ctx) {
 	/** true when the running positionTarget shader is byte-identical to the boot one (no extension, no recompiled literals) */
 	function isPristine() {
 		const v = ctx.sim.vars.positionTarget.material.fragmentShader;
+		if (window.__LHG_VIEW && window.__LHG_VIEW.isActive()) return false;
 		return v.endsWith(glsl('sim/positionTarget.frag', pristine)) && !S.ext && !Object.keys(valueOf).length && !S.pristineColorFS;
 	}
 	function timeline(obj) {
@@ -682,7 +684,7 @@ export function installApi(ctx) {
 		return { ok: true, events: sched.pendingEvents };
 	}
 
-	window.LHG = { set, get, list, reset, isPristine, timeline, morphTo, morphExact, sceneOf, applyScene, applicable, limits: LIMITS, version: 8, get morphing() { return !!S.pendingMorph; }, ready: true, get frame() { return clockFrame(); }, get simFrame() { return S.frame; } };
+	window.LHG = { view: window.__LHG_VIEW, set, get, list, reset, isPristine, timeline, morphTo, morphExact, sceneOf, applyScene, applicable, limits: LIMITS, version: 8, get morphing() { return !!S.pendingMorph; }, ready: true, get frame() { return clockFrame(); }, get simFrame() { return S.frame; } };
 	if (S.pendingTimeline) timeline(S.pendingTimeline);
 	return window.LHG;
 }

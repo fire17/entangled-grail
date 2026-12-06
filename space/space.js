@@ -262,20 +262,19 @@ function imageWeights(img, o = {}) {
 }
 
 // ---------------------------------------------------------------- module
-export function installSpace(ctx, clockFrame) {
+export function installSpace(ctx, clockFrame, VIEW) {
 	const { S } = ctx;
-	const V = { yaw: 0, pitch: 0, roll: 0, zoom: 1, panX: 0, panY: 0, persp: 0, cx: null, cy: null }; // view (deg, ×, CSS px)
+	const V = VIEW.V;                   // the shared view (src/view.js): orbit/pan/zoom + mouse/touch live there, one implementation for all pages
 	const bubbles = new Map();          // id → bubble
 	const slots = new Array(B_SLOTS).fill(null);
 	const tweens = new Map();           // key → {apply(e), start, dur, ease, done?}
 	let sys = null;                     // lazily created GPGPU + Points
 	let active = false;
-	const M = new THREE.Matrix4(), Rm = new THREE.Matrix4(), viewInv = new THREE.Matrix3();
-	let perspWasOn = false;
+	const viewInv = new THREE.Matrix3(), _rot = new THREE.Matrix4();
 
 	function activate() {
 		if (active) return; active = true;
-		S.onSpace = onSpace; S.beforeRender = beforeRender; S.beforeComposite = beforeComposite;
+		VIEW.attach(onSpace, beforeRender); S.beforeComposite = beforeComposite;   // runs inside the view's hooks (S.viewFrame / S.viewBeforeRender)
 	}
 
 	// ---- geometry helpers (window CSS px; the sim works in the same units in a single window)
@@ -297,22 +296,7 @@ export function installSpace(ctx, clockFrame) {
 		return out;
 	}
 	const orbR = () => S.lastRadius ?? 215;
-	// orbit pivot: the centroid of the visible orbs (one orb → its centre; pair / N orbs → their middle), unless view.cx/cy is set
-	function pivot() { const cs = orbCentres(), n = cs.length, c = cs.reduce((a, q) => ({ x: a.x + q.x / n, y: a.y + q.y / n }), { x: 0, y: 0 }); return { x: V.cx ?? c.x, y: V.cy ?? c.y }; }
-	function rotation() { return new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(V.pitch * DEG, V.yaw * DEG, V.roll * DEG, 'YXZ')); }
-	function viewMatrix() { // canvas px
-		const k = S.canvasScale, P = pivot();
-		return new THREE.Matrix4().makeTranslation((P.x + V.panX) * k, (P.y + V.panY) * k, 0)
-			.multiply(rotation()).multiply(new THREE.Matrix4().makeScale(V.zoom, V.zoom, V.zoom))
-			.multiply(new THREE.Matrix4().makeTranslation(-P.x * k, -P.y * k, 0));
-	}
-	const perspF = () => 4000 / V.persp; // canvas px
-	/** world (window CSS px) → screen CSS px, through the view (+ perspective) */
-	function project(p) {
-		const k = S.canvasScale, v = new THREE.Vector3(p.x * k, p.y * k, (p.z || 0) * k).applyMatrix4(viewMatrix());
-		if (V.persp > 0) { const P = pivot(), cx = (P.x + V.panX) * k, cy = (P.y + V.panY) * k, w = 1 - (v.z - 2.5) / perspF(); v.x = cx + (v.x - cx) / w; v.y = cy + (v.y - cy) / w; }
-		return { x: v.x / k, y: v.y / k, s: V.zoom / (V.persp > 0 ? 1 - (v.z - 2.5) / perspF() : 1) };
-	}
+	const project = p => VIEW.project(p);
 
 	// ---- the bubble particle system (created on first add)
 	function ensureSys() {
@@ -416,24 +400,7 @@ export function installSpace(ctx, clockFrame) {
 		}
 	}
 	function beforeRender(radius) {
-		const root = ctx.root, cam = ctx.camera;
-		// view
-		const isIdentity = V.yaw === 0 && V.pitch === 0 && V.roll === 0 && V.zoom === 1 && V.panX === 0 && V.panY === 0;
-		if (!isIdentity) {
-			root.matrixAutoUpdate = false; root.matrix.copy(viewMatrix()); root.matrixWorldNeedsUpdate = true;
-			ctx.points.frustumCulled = false; ctx.lines.frustumCulled = false;
-		} else if (root.matrixAutoUpdate === false) {   // back to the original view: hand the matrix back to three (position/quaternion/scale = identity)
-			root.matrixAutoUpdate = true; root.updateMatrix(); root.matrixWorldNeedsUpdate = true;
-		}
-		if (V.persp > 0) {
-			cam.updateProjectionMatrix();
-			const P = pivot(), k = S.canvasScale, cx = (P.x + V.panX) * k, cy = (P.y + V.panY) * k;
-			const Pm = new THREE.Matrix4().set(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -1 / perspF(), 1);
-			cam.projectionMatrix.multiply(new THREE.Matrix4().makeTranslation(cx, cy, 0)).multiply(Pm).multiply(new THREE.Matrix4().makeTranslation(-cx, -cy, 0));
-			cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); perspWasOn = true;
-		} else if (perspWasOn) { cam.updateProjectionMatrix(); perspWasOn = false; }
-		if (V.zoom !== 1) ctx.points.material.uniforms.sphereRadius = { value: radius * V.zoom };
-		Rm.copy(rotation()); viewInv.setFromMatrix4(Rm).transpose();
+		viewInv.setFromMatrix4(VIEW.rotation(_rot)).transpose();
 		// bubbles
 		if (!sys) return;
 		const U = sys.U;
@@ -513,7 +480,6 @@ export function installSpace(ctx, clockFrame) {
 		const ease = EASE[opts.easing || opts.ease] || (grab ? EASE.inOutSine : EASE.inOutCubic);
 		tweens.set('home:' + b.id, { start: clockFrame(), dur, ease, apply(e) { b.home = { x: from.x + (dest.x - from.x) * e, y: from.y + (dest.y - from.y) * e, z: from.z + (dest.z - from.z) * e }; }, done() { if (grab) b.grab = false; } });
 	}
-	const VIEW_KEYS = { yaw: 'yaw', pitch: 'pitch', roll: 'roll', zoom: 'zoom', 'pan.x': 'panX', 'pan.y': 'panY', persp: 'persp', cx: 'cx', cy: 'cy', 'rotate.x': 'pitch', 'rotate.y': 'yaw', 'rotate.z': 'roll', rotate: 'yaw' };
 	function tweenNum(key, getter, setter, to, opts) {
 		const dur = Math.max(0, Math.round(opts.duration ?? opts.dur ?? 0));
 		if (!dur) { tweens.delete(key); setter(to); return; }
@@ -542,23 +508,7 @@ export function installSpace(ctx, clockFrame) {
 				else if (k === 'vis') { b.visTarget = Number(value); }
 				return { ok: true, path, value, kind: 'space' };
 			}
-			if (path === 'view.reset') {
-				activate();
-				for (const [key, def] of Object.entries({ yaw: 0, pitch: 0, roll: 0, zoom: 1, panX: 0, panY: 0, persp: 0 })) tweenNum('v:' + key, () => V[key], v => { V[key] = v; }, def, opts);
-				return { ok: true, path, kind: 'space' };
-			}
-			if (path === 'view.pan' && value && typeof value === 'object') { set('view.pan.x', value.x ?? V.panX, opts); return set('view.pan.y', value.y ?? V.panY, opts); }
-			if (path === 'view.rotate' && value && typeof value === 'object') {
-				if (value.x !== undefined) set('view.pitch', value.x, opts); if (value.z !== undefined) set('view.roll', value.z, opts);
-				return set('view.yaw', value.y ?? V.yaw, opts);
-			}
-			if ((m = path.match(/^view\.(.+)$/)) && VIEW_KEYS[m[1]]) {
-				activate(); const key = VIEW_KEYS[m[1]];
-				if (value === null) { V[key] = (key === 'zoom') ? 1 : (key === 'cx' || key === 'cy') ? null : 0; return { ok: true, path, value, kind: 'space' }; }
-				if (key === 'cx' || key === 'cy') { if (V[key] === null) V[key] = pivot()[key === 'cx' ? 'x' : 'y']; }
-				tweenNum('v:' + key, () => V[key], v => { V[key] = v; }, Number(value), opts);
-				return { ok: true, path, value, kind: 'space' };
-			}
+			if (VIEW.handles(path)) return VIEW.set(path, value, opts);
 			return { ok: false, error: 'unknown path: ' + path };
 		} catch (e) { return { ok: false, error: String(e && e.message || e) }; }
 	}
@@ -569,7 +519,7 @@ export function installSpace(ctx, clockFrame) {
 			const b = bubbles.get(m[1]); if (!b) return undefined;
 			return { pos: { ...b.p }, x: b.p.x, y: b.p.y, z: b.p.z, radius: b.r, text: b.text, image: b.image, palette: b.palette, vis: b.vis }[m[2]];
 		}
-		if ((m = path.match(/^view\.(.+)$/)) && VIEW_KEYS[m[1]]) { const k = VIEW_KEYS[m[1]]; return V[k] ?? pivot()[k === 'cx' ? 'x' : 'y']; }
+		if (VIEW.handles(path)) return VIEW.get(path);
 		return undefined;
 	}
 	function list() {
@@ -579,15 +529,10 @@ export function installSpace(ctx, clockFrame) {
 		U('bubbles.remove', null, { note: 'id — re-absorbed into the orb' });
 		for (const b of bubbles.values()) for (const k of ['pos', 'radius', 'text', 'image', 'palette', 'vis']) U(`bubbles.${b.id}.${k}`, get(`bubbles.${b.id}.${k}`));
 		U('bubbles.<id>.drag', null, { note: '{x,y,z} — scripted drag with {duration}' });
-		for (const k of ['yaw', 'pitch', 'roll']) U('view.' + k, V[k], { note: 'degrees' });
-		U('view.zoom', V.zoom); U('view.pan.x', V.panX, { note: 'CSS px' }); U('view.pan.y', V.panY, { note: 'CSS px' });
-		U('view.persp', V.persp, { note: '0 = orthographic (original), .5 mild' }); U('view.reset', null);
-		return out;
+		return out.concat(VIEW.list());
 	}
 
-	// ---- mouse: drag bubble = move it; drag space = orbit; shift/right drag = pan; wheel = zoom
-	let drag = null;
-	const cvs = () => ctx.renderer && ctx.renderer.domElement;
+	// ---- input: the shared view owns mouse/touch; a press that starts on a bubble is claimed here and drags it
 	function pick(x, y) {
 		let best = null, bd = Infinity;
 		for (const b of bubbles.values()) {
@@ -597,35 +542,19 @@ export function installSpace(ctx, clockFrame) {
 		}
 		return best;
 	}
-	window.addEventListener('mousedown', e => {
-		if (!ctx.renderer) return;
-		const b = pick(e.clientX, e.clientY);
-		if (b) { activate(); b.grab = true; tweens.delete('home:' + b.id); b.home = effHome(b); b.phi = 0; drag = { kind: 'bubble', b, x: e.clientX, y: e.clientY }; }
-		else drag = { kind: (e.shiftKey || e.button === 2) ? 'pan' : 'orbit', x: e.clientX, y: e.clientY };
-	});
-	window.addEventListener('mousemove', e => {
-		if (!drag) return;
-		const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
-		if (!dx && !dy) return;
-		activate();
-		if (drag.kind === 'bubble') {
-			const inv = new THREE.Matrix4().copy(rotation()).transpose(), d = new THREE.Vector3(dx / V.zoom, dy / V.zoom, 0).applyMatrix4(inv);
-			drag.b.home = { x: drag.b.home.x + d.x, y: drag.b.home.y + d.y, z: drag.b.home.z + d.z };
-		} else if (drag.kind === 'pan') { V.panX += dx; V.panY += dy; }
-		else { V.yaw += dx * .3; V.pitch = Math.max(-89, Math.min(89, V.pitch - dy * .3)); }
-	});
-	window.addEventListener('mouseup', () => { if (drag && drag.kind === 'bubble') drag.b.grab = false; drag = null; });
-	window.addEventListener('contextmenu', e => { if (drag) e.preventDefault(); });
-	window.addEventListener('wheel', e => { if (!ctx.renderer) return; activate(); V.zoom = Math.max(.2, Math.min(6, V.zoom * Math.exp(-e.deltaY * .0015))); }, { passive: true });
-	window.addEventListener('dblclick', () => { set('view.reset', null, { duration: 40 }); });
+	let drag = null;   // the bubble being dragged (blocks the hooks from switching off mid-drag)
+	function claim(x, y) {
+		const b = pick(x, y); if (!b) return null;
+		activate(); b.grab = true; tweens.delete('home:' + b.id); b.home = effHome(b); b.phi = 0; drag = b;
+		return {
+			move(dx, dy) { const d = VIEW.unproject(dx, dy); b.home = { x: b.home.x + d.x, y: b.home.y + d.y, z: b.home.z + d.z }; },
+			end() { b.grab = false; drag = null; },
+		};
+	}
 
 	const api = {
 		add, remove, list: () => [...bubbles.values()].filter(b => !b.removing).map(b => ({ id: b.id, slot: b.slot, pos: { ...b.p }, radius: b.r, text: b.text, image: b.image, palette: b.palette, vis: b.vis })),
 		set: (id, k, v, o) => set(`bubbles.${id}.${k}`, v, o), drag: (id, to, o) => set(`bubbles.${id}.drag`, to, o),
 	};
-	const view = {
-		rotate: (r, o) => set('view.rotate', r, o), pan: (p, o) => set('view.pan', p, o), zoom: (z, o) => set('view.zoom', z, o),
-		reset: o => set('view.reset', null, o), get: () => ({ ...V }), project,
-	};
-	return { set, get, list, bubbles: api, view, isActive: () => active, handles: p => /^(bubbles|view)(\.|$)/.test(p) };
+	return { set, get, list, bubbles: api, claim, isActive: () => active, handles: p => /^bubbles(\.|$)/.test(p) };
 }

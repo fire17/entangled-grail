@@ -132,7 +132,8 @@ function installDiagOverlay(canvas, getFrames, getState, p) {
 	};
 }
 
-// ---- touch shell (no pixel change): no page zoom from pinch / double-tap; control panel collapsed on narrow screens ----
+// ---- touch shell (no pixel change): no page zoom from pinch / double-tap; control panel CLOSED at load on every screen,
+//      one small "Controls" button opens/closes it (P keeps toggling it) ----
 (function touchShell() {
 	const st = document.createElement('style');
 	st.textContent = `html,body{touch-action:manipulation;overscroll-behavior:none}
@@ -142,7 +143,6 @@ function installDiagOverlay(canvas, getFrames, getState, p) {
 border:1px solid rgba(255,255,255,.22);border-radius:20px;padding:9px 16px;display:none}`;
 	document.head.appendChild(st);
 	document.addEventListener('gesturestart', e => e.preventDefault()); // iOS Safari ignores user-scalable=no; this stops the page pinch-zoom
-	const narrow = () => window.matchMedia('(max-width: 640px)').matches;
 	let btn = null, seen = false;
 	const iv = setInterval(() => {
 		const p = document.getElementById('lhg-panel'); if (!p) return;
@@ -150,8 +150,8 @@ border:1px solid rgba(255,255,255,.22);border-radius:20px;padding:9px 16px;displ
 			btn = document.createElement('button'); btn.id = 'lhg-toggle'; document.body.appendChild(btn);
 			btn.onclick = () => p.classList.toggle('hidden');
 		}
-		if (!seen) { seen = true; if (narrow()) p.classList.add('hidden'); }
-		btn.style.display = narrow() || p.classList.contains('hidden') ? 'block' : 'none';
+		if (!seen) { seen = true; p.classList.add('hidden'); }   // closed by default on every width
+		btn.style.display = 'block';
 		btn.textContent = p.classList.contains('hidden') ? 'Controls' : 'Hide controls';
 	}, 300);
 	setTimeout(() => { if (!seen) clearInterval(iv); }, 120000);

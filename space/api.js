@@ -162,7 +162,8 @@ export function installApi(ctx) {
 
 	/** timeline/tween clock: the harness's virtual frame (window.__LHG.frame) if present, else the sim frame */
 	const clockFrame = () => (window.__LHG && typeof window.__LHG.frame === 'number' ? window.__LHG.frame : S.frame);
-	const space = installSpace(ctx, clockFrame); // bubbles.* + view.* (inert until used)
+	const VIEW = window.__LHG_VIEW;
+	const space = installSpace(ctx, clockFrame, VIEW); // bubbles.* (inert until used); view.* lives in src/view.js
 
 	// ---------------- per-frame driver (installed only when something needs it) ----------------
 	function ensureDriver() { if (!S.onFrame) S.onFrame = onFrame; }
@@ -395,6 +396,7 @@ export function installApi(ctx) {
 	}
 	function set(path, value, opts = {}) {
 		try {
+			if (VIEW.handles(path)) return VIEW.set(path, value, opts);
 			if (space.handles(path)) {
 				if (path === 'bubbles.add' && Array.isArray(value)) return { ok: true, path, results: value.map(v => space.set(path, v, opts)) };
 				return space.set(path, value, opts);
@@ -466,7 +468,7 @@ export function installApi(ctx) {
 		out.push({ path: 'iteration.morph', kind: 'morph', value: S.morphedTo ?? null, note: 'live EXACT morph to iteration N: palette+motion glide now; target RD path, line web, noise offsets and all literals swap in when its background preload finishes ({fast:true} = old approximate morph)' });
 		out.push({ path: 'iteration', kind: 'reload', value: Number(qs.get('iter') ?? qs.get('fxiteration') ?? 1) });
 		out.push({ path: 'chain', kind: 'reload', value: qs.get('chain') ?? qs.get('fxchain') ?? 'ETHEREUM' });
-		return out.concat(space.list());
+		return out.concat(space.list());   // (includes VIEW.list())
 	}
 	/**
 	 * Class D — live iteration morph WITHOUT reload. Applies iteration N's DNA:
@@ -620,7 +622,7 @@ export function installApi(ctx) {
 		return yes;
 	}
 
-	function get(path) { if (space.handles(path)) return space.get(path); const v = current(normPath(path)); return v instanceof THREE.Color ? '#' + v.getHexString() : v; }
+	function get(path) { if (VIEW.handles(path)) return VIEW.get(path); if (space.handles(path)) return space.get(path); const v = current(normPath(path)); return v instanceof THREE.Color ? '#' + v.getHexString() : v; }
 	/**
 	 * reset() with no path = back to the boot state of this page: cancels tweens/slews/timeline/pending morph, removes every
 	 * override, restores palette, motion params, the boot RD path + line web (if a morph swapped them), the pristine shader
@@ -666,7 +668,7 @@ export function installApi(ctx) {
 	/** true when the running positionTarget shader is byte-identical to the boot one (no extension, no recompiled literals) */
 	function isPristine() {
 		const v = ctx.sim.vars.positionTarget.material.fragmentShader;
-		return !space.isActive() && v.endsWith(glsl('sim/positionTarget.frag', pristine)) && !S.ext && !Object.keys(valueOf).length && !S.pristineColorFS;
+		return !space.isActive() && !VIEW.isActive() && v.endsWith(glsl('sim/positionTarget.frag', pristine)) && !S.ext && !Object.keys(valueOf).length && !S.pristineColorFS;
 	}
 	function timeline(obj) {
 		// accepts both shapes: {frame, set:{path:value}, duration, easing} and the clip-timeline shape {f, set:"path", to, dur, ease}
@@ -680,7 +682,7 @@ export function installApi(ctx) {
 		return { ok: true, events: sched.pendingEvents };
 	}
 
-	window.LHG = { bubbles: space.bubbles, view: space.view, set, get, list, reset, isPristine, timeline, morphTo, morphExact, sceneOf, applyScene, applicable, limits: LIMITS, version: 8, get morphing() { return !!S.pendingMorph; }, ready: true, get frame() { return clockFrame(); }, get simFrame() { return S.frame; } };
+	window.LHG = { bubbles: space.bubbles, view: VIEW, set, get, list, reset, isPristine, timeline, morphTo, morphExact, sceneOf, applyScene, applicable, limits: LIMITS, version: 8, get morphing() { return !!S.pendingMorph; }, ready: true, get frame() { return clockFrame(); }, get simFrame() { return S.frame; } };
 	if (S.pendingTimeline) timeline(S.pendingTimeline);
 	return window.LHG;
 }

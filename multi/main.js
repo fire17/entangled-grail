@@ -20,6 +20,7 @@ import { createParticleSim, createMotionParams, NUM_PARTICLES, SIM_SIZE } from '
 import { createPoints, createLineSegments, createComposite } from './render.js';
 import { installApi } from './api.js';
 import { installPhoneGuards } from './phone.js';
+import { installView } from '../src/view.js';
 import { createMulti, MULTI } from './multi.js';
 const THREE = window.THREE;
 
@@ -194,6 +195,8 @@ function boot() { // Bt
 			};
 		}
 		S.booted = true;
+		window.__LHG_VIEW = installView({ S, getRenderer: () => renderer, getRoot: () => root, getCamera: () => camera, getPoints: () => points, getLines: () => lines,
+			clockFrame: () => (window.__LHG && typeof window.__LHG.frame === 'number' ? window.__LHG.frame : S.frame) }); // VIEW: orbit/pan/zoom, mouse + touch (inert until used)
 		installApi({ S, features, motionParams, get renderer() { return renderer; }, get root() { return root; }, get sim() { return sim; }, get comp() { return comp; }, get points() { return points; }, get lines() { return lines; }, get multi() { return multi; } });
 		if (q.panel == '1') import('./panel.js').then(m => m.installPanel(window.LHG)).then(() => import('./orbsPanel.js')).then(m => m.installOrbsPanel(window.LHG)); // manual control overlay (DOM only; absent by default)
 	}, 480 + 40 * Math.random());
@@ -316,6 +319,7 @@ function revealPartner() { // Jt
 
 function update() { // Zt — one simulation + render frame
 	if (S.onFrame) S.onFrame();                // LHG hook: tweens/timeline/pair layout (absent by default)
+	if (S.viewFrame) S.viewFrame();            // VIEW hook (src/view.js): view tweens + attached layers (absent until the view is first moved)
 	let w;
 	const own = 0 == instanceIndex ? I0 : I1;
 	if (!S.windowingDisabled) own.visibilityTarget = 1;
@@ -403,6 +407,7 @@ function update() { // Zt — one simulation + render frame
 	if (0 == S.isPreLoading && S.frame > S.preloadStoppedFrame + 400 && !S.previewTriggered && !S.previewTriggered) { console.log('trigger preview'); fx.preview(); S.previewTriggered = true; }
 	if ((isPreview() && -1 != S.preloadStoppedFrame && S.frame > S.preloadStoppedFrame + 290) || (!isPreview() && !S.paused)) {
 		if (isPreview()) console.log('rendering');
+		if (S.viewBeforeRender) S.viewBeforeRender(radius); // VIEW hook: root view transform + attached layers (absent at the default view)
 		const prev = renderer.getRenderTarget();
 		renderer.setRenderTarget(comp.target);
 		renderer.render(scene, camera);                       // particles + line web → density buffer

@@ -24,6 +24,7 @@ const RANGES = {
 	'core.scale': [.05, 1, .01], 'rotation.y': [-1, 1, .005], 'rotation.z': [-.5, .5, .005], 'rotation.diagram': [-.3, .3, .005],
 	'noise.bumpMapSize': [0, 2, .01], 'noise.deformScale': [.1, 1.5, .01], 'noise.deformCore': [0, 1.5, .01], 'noise.deformMain': [0, 1.5, .01],
 	'shell.outerProb0': [0, .6, .005], 'shell.outerProb1': [0, .6, .005], 'shell.outerOffset0': [0, 1, .01], 'shell.outerOffset1': [0, 1, .01],
+	'view.yaw': [-180, 180, 1], 'view.pitch': [-89, 89, 1], 'view.roll': [-180, 180, 1], 'view.zoom': [.2, 4, .01], 'view.pan.x': [-800, 800, 1], 'view.pan.y': [-500, 500, 1], 'view.persp': [0, 1, .01],
 	'shell.outerNoiseOffset0': [0, 1.5, .01], 'shell.outerNoiseOffset1': [0, 1.5, .01], 'shell.contourVisibility0': [0, .5, .005], 'shell.contourVisibility1': [0, .5, .005],
 };
 // recompile-kind sliders apply on release (each change = one shader compile), uniform ones apply while dragging
@@ -39,6 +40,7 @@ const SECTIONS = [
 	['Live shape (per frame)', p => ['rotation.offsetY', 'rotation.offsetZ', 'core.scaleMul', 'walk.speed'].includes(p)],
 	['Layers (shell · outer · core · bridge · web)', p => p.startsWith('layer.')],
 	['Time', p => ['time.speed', 'paused'].includes(p)],
+	['View (camera) — drag = orbit · shift/right-drag = pan · wheel or pinch = zoom · double-click/tap = reset', p => /^view\.(yaw|pitch|roll|zoom|pan\.x|pan\.y|persp)$/.test(p)],
 ];
 
 const CSS = `
