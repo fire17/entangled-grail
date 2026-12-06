@@ -21,6 +21,7 @@ import { createPoints, createLineSegments, createComposite } from './render.js';
 import { installApi } from './api.js';
 import { installPhoneGuards } from './phone.js';
 import { installView } from '../src/view.js';
+import { installUrlState } from '../src/urlstate.js';
 import { createMulti, MULTI } from './multi.js';
 const THREE = window.THREE;
 
@@ -204,6 +205,7 @@ function boot() { // Bt
 		try { window.__LHG_VIEW = installView({ S, getRenderer: () => renderer, getRoot: () => root, getCamera: () => camera, getPoints: () => points, getLines: () => lines,
 			clockFrame: () => (window.__LHG && typeof window.__LHG.frame === 'number' ? window.__LHG.frame : S.frame) }); } catch (err) { if (window.__LHG_ERR) window.__LHG_ERR.part('view', err); } // VIEW: orbit/pan/zoom, mouse + touch (inert until used)
 		try { installApi({ S, features, motionParams, get renderer() { return renderer; }, get root() { return root; }, get sim() { return sim; }, get comp() { return comp; }, get points() { return points; }, get lines() { return lines; }, get multi() { return multi; } }); } catch (err) { if (window.__LHG_ERR) window.__LHG_ERR.part('api', err); }
+		try { installUrlState(window.LHG); } catch (err) { if (window.__LHG_ERR) window.__LHG_ERR.part('url', err); } // shareable URL: settings changed via LHG.set go into the address bar (no-op on a plain load)
 		if (q.panel == '1') import('./panel.js').then(m => m.installPanel(window.LHG)).then(() => import('./orbsPanel.js')).then(m => m.installOrbsPanel(window.LHG)).catch(err => { if (window.__LHG_ERR) window.__LHG_ERR.part('panel', err); }); // manual control overlay (DOM only; absent by default)
 	}, 480 + 40 * Math.random());
 }
