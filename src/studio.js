@@ -6,7 +6,8 @@
 // Moods: multi-select chips. A press applies compose(active moods) from src/moods.js (the numbers live there, not here)
 // through LHG.set with a ~1.2 s glide (LHG.set rather than applyScene, so the shareable URL and the Time Dilation bar stay
 // in step); time.speed is set at once (it is a rate, and the bar then shows the exact value). Releasing every chip glides
-// back to the values in force before the first press. Paths that do not act on this page (LHG.applicable) are skipped.
+// back to the values in force before the first press. Paths that do not act on this page (LHG.applicable) are skipped; a
+// mood with no active path is shown disabled and says why on tap.
 // "Advanced" opens the full control panel (data-keep, so the touch shell does not close it on sight).
 // © Bjørn Staal, "Entangled" (fxhash VERTEX 2024) — this file is part of a study derived from it, see NOTICE.md
 import { ensureUi } from './ui.js';
@@ -34,6 +35,8 @@ const CSS = `
  font:15px/1 var(--lhg-font);cursor:pointer;-webkit-tap-highlight-color:transparent}
 #lhg-studio .adv:hover{color:var(--lhg-fg);background:rgba(255,255,255,.08)}
 #lhg-studio .more{display:none}
+#lhg-studio .chip[aria-disabled=true]{opacity:.38;cursor:not-allowed}#lhg-studio .chip[aria-disabled=true][aria-pressed=true]{background:rgba(255,255,255,.06);color:var(--lhg-fg)}
+#lhg-studio .why{font-size:13px;line-height:1.35;color:var(--lhg-fg-dim);margin:8px 2px 0}#lhg-studio .why:empty{display:none}
 @media (min-width:641px){
  #lhg-studio{left:50%;transform:translateX(-50%);bottom:calc(max(var(--lhg-dock, 0px), 56px) + 12px);width:min(560px,calc(100vw - 32px));
   border-radius:20px;padding:12px 14px 14px}
@@ -59,9 +62,11 @@ export function installStudio(LHG, opts = {}) {
 	const box = document.createElement('div'); box.id = 'lhg-studio'; box.setAttribute('role', 'region'); box.setAttribute('aria-label', 'Studio');
 	const chips = CHIPS.filter(k => MOODS[k]).map(k => `<button type="button" class="chip" data-mood="${k}" aria-pressed="false">${MOODS[k].label}</button>`).join('');
 	box.innerHTML = '<button type="button" class="grab" aria-label="More" aria-expanded="false"></button><div class="ttl">Mood</div>' +
-		`<div class="row">${chips}<button type="button" class="adv">Advanced</button></div>` +
+		`<div class="row">${chips}<button type="button" class="adv">Advanced</button></div><div class="why" aria-live="polite"></div>` +
 		'<div class="more"><button type="button" class="adv">Advanced controls</button><span class="hint">Moods mix: press more than one</span></div>';
 	box.addEventListener('mousemove', e => e.stopPropagation());   // the original piece's controller cancels window mousemoves
+	// keys on a focused chip stay in the sheet: Space would also pause the page, D/S/P/digits reach main.js; Esc closes
+	box.addEventListener('keydown', e => { if (e.key === 'Tab') return; e.stopPropagation(); if (e.key === 'Escape') { close(); e.target.blur && e.target.blur(); } });
 	document.body.appendChild(box);
 	const grab = box.querySelector('.grab'), phone = matchMedia('(max-width:640px)');
 
@@ -111,7 +116,25 @@ export function installStudio(LHG, opts = {}) {
 		}
 		if (!active.size) neutral = null;
 	}
+	// a mood whose every path is inactive here (e.g. a pair-only effect on one orb) would change nothing: show it disabled and
+	// say why on tap. Re-checked on every press inside the sheet (no timers): applicable() changes with partner / motion type.
+	const why = box.querySelector('.why');
+	const moodPaths = k => { let pair = false; try { pair = Number(LHG.get('pair.enabled')) === 1; } catch (e) {}
+		return [...(MOODS[k]?.deltas || []), ...(pair ? MOODS[k]?.pair || [] : [])].map(x => x.path); };
+	const reasonOf = p => { try { return (LHG.applicable && LHG.applicable(p).reason) || ''; } catch (e) { return ''; } };
+	const refreshUsable = () => {
+		for (const c of box.querySelectorAll('.chip')) {
+			const ps = moodPaths(c.dataset.mood), ok = ps.some(usable);
+			c.setAttribute('aria-disabled', String(!ok));
+			c.dataset.why = ok ? '' : `${MOODS[c.dataset.mood].label} has no effect here: ${reasonOf(ps[0]) || 'its settings are inactive on this page'}`;
+		}
+	};
+	box.addEventListener('pointerdown', refreshUsable, true);
+	refreshUsable();
 	for (const c of box.querySelectorAll('.chip')) c.addEventListener('click', () => {
+		refreshUsable();
+		if (c.getAttribute('aria-disabled') === 'true' && !active.has(c.dataset.mood)) { why.textContent = c.dataset.why; return; }
+		why.textContent = '';
 		const k = c.dataset.mood, on = !active.has(k);
 		if (on) active.add(k); else active.delete(k);
 		c.setAttribute('aria-pressed', String(on));
