@@ -162,20 +162,28 @@ export function installStudio(LHG, opts = {}) {
 		for (const w of Object.values(SWATCHES)) for (const p of Object.keys(w.set)) s.add(p);
 		return [...s]; };
 	const usable = p => { try { const a = LHG.applicable ? LHG.applicable(p) : { active: true }; const v = LHG.get(p); return a.active !== false && v !== undefined && v !== null; } catch (e) { return false; } };
-	function apply() {
-		if (!neutral) { neutral = {}; for (const p of paths()) if (usable(p)) neutral[p] = LHG.get(p); }
+	const targets = new Map();   // last requested targets: releasing a recipe must cancel a glide even before its first frame
+	function apply(batched = false) {
+		if (!neutral) { neutral = {}; targets.clear(); for (const p of paths()) if (usable(p)) neutral[p] = LHG.get(p); }
+		// A partner or motion type may have become available since the first mood press.
+		if (batched) for (const p of paths()) if (!(p in neutral) && usable(p)) neutral[p] = LHG.get(p);
 		let pair = false; try { pair = Number(LHG.get('pair.enabled')) === 1; } catch (e) {}
 		// a swatch replaces the base colours (those usable here) while no mood is on; a mood OWNS the colour while it is on
 		// (its hue pull starts from the page's own colours), and the swatch returns when the last mood is released
 		const sw = colour && !active.size ? Object.fromEntries(Object.entries(SWATCHES[colour].set).filter(([p]) => p in neutral)) : {};
 		const base = { ...neutral, ...sw };
 		const out = active.size || anyLayer() ? { ...sw, ...compose({ neutral: base, layers, moods: [...active], pair }) } : {};
+		const scene = {};
 		for (const p of Object.keys(neutral)) {
 			if (!usable(p)) continue;
 			const v = p in out ? out[p] : neutral[p];
-			if (String(v) === String(LHG.get(p))) continue;
-			LHG.set(p, v, { duration: p === 'time.speed' ? 0 : GLIDE });
+			if (String(v) === String(LHG.get(p)) && (!targets.has(p) || String(targets.get(p)) === String(v))) continue;
+			targets.set(p, v);
+			if (batched) scene[p] = v;
+			else LHG.set(p, v, { duration: p === 'time.speed' ? 0 : GLIDE });
 		}
+		// One composition and one API scene for all recipe axes; applyScene batches recompile-kind paths into one rebuild.
+		if (batched && Object.keys(scene).length) LHG.applyScene(scene, { duration: GLIDE, easing: 'inOutSine' });
 		if (!active.size && !anyLayer()) neutral = null;
 	}
 	// a mood whose every path is inactive here (e.g. a pair-only effect on one orb) would change nothing: show it disabled and
@@ -208,9 +216,41 @@ export function installStudio(LHG, opts = {}) {
 	let game = null, colourRow = null;
 
 	render();
-	// Layer row (src/studioLayers.js): records choices here; apply() composes them with the moods
-	const setOption = (L, axis, opt) => { const o = (layers[L] ||= {}); if (opt) o[axis] = opt; else delete o[axis]; apply(); };
-	try { installLayers(box, { layers: () => JSON.parse(JSON.stringify(layers)), setOption, usable, reason: reasonOf }, LHG); } catch (e) { console.warn('Studio: layers', e); }
+	// Layer recipes own only their layer's options; releasing one restores the options it replaced, not other layers or moods.
+	const recipes = new Map();
+	let layerRow = null;
+	const recipeFor = L => {
+		const r = recipes.get(L);
+		return r && Object.entries(r.values).every(([axis, opt]) => layers[L]?.[axis] === opt) ? r.id : null;
+	};
+	const setOptions = (L, patch, recipeId = null) => {
+		const def = LAYERS[L];
+		if (!def || !patch || typeof patch !== 'object') return { ok: false, reason: 'Unknown layer or options' };
+		const releasing = recipeId !== null && recipeFor(L) === recipeId;
+		const current = { ...(layers[L] || {}) }, previous = recipes.get(L);
+		const change = releasing ? Object.fromEntries(Object.keys(previous.values).map(axis => [axis, previous.before[axis] ?? null])) : patch;
+		const next = { ...current };
+		if (!releasing && Object.values(change).some(opt => opt !== null)) {
+			if (def.needs && Number(LHG.get('pair.enabled')) !== 1) return { ok: false, reason: 'Needs the partner on this canvas' };
+			if (def.needs === 'pair+sameOwner' && Number(LHG.get('pair.sameOwner')) !== 1) return { ok: false, reason: 'Needs a same-owner partner on this canvas' };
+		}
+		for (const [axis, opt] of Object.entries(change)) {
+			if (!Object.prototype.hasOwnProperty.call(def.options, axis)) return { ok: false, reason: 'Unknown option row' };
+			if (opt === null) { delete next[axis]; continue; }
+			const values = def.options[axis][opt];
+			if (!values) return { ok: false, reason: 'Unknown layer option' };
+			if (!releasing && !Object.keys(values).some(usable)) return { ok: false, reason: reasonOf(Object.keys(values)[0]) || 'This option is inactive here' };
+			next[axis] = opt;
+		}
+		layers[L] = next;
+		if (recipeId !== null && !releasing) recipes.set(L, { id: recipeId, values: { ...patch }, before: previous ? previous.before : current });
+		else recipes.delete(L);   // manual edits deliberately unset recipe selection, even if the resulting options happen to match
+		apply(true);
+		if (layerRow) layerRow.render();
+		return { ok: true, released: releasing };
+	};
+	const setOption = (L, axis, opt) => setOptions(L, { [axis]: opt });
+	try { layerRow = installLayers(box, { layers: () => JSON.parse(JSON.stringify(layers)), setOption, setOptions, recipe: recipeFor, usable, reason: reasonOf }, LHG); } catch (e) { console.warn('Studio: layers', e); }
 	// mood row: a fade at the right edge while more chips are off-screen (scroll / resize only, no timers)
 	{ const row = box.querySelector('.row');
 		const edge = () => row.classList.toggle('fade-r', row.scrollLeft + row.clientWidth < row.scrollWidth - 2);
@@ -224,6 +264,6 @@ export function installStudio(LHG, opts = {}) {
 	// Colour row (src/studioColour.js): records the swatch here; apply() uses it while no mood is on (the row dims otherwise)
 	const setColour = id => { colour = id && SWATCHES[id] ? id : null; apply(); };
 	try { colourRow = installColour(box, { colour: () => colour, setColour, moodsOn: () => active.size > 0 }); } catch (e) { console.warn('Studio: colour', e); }
-	LHG.studio = { toggle, open, close, isOpen, moods: () => [...active], layers: () => JSON.parse(JSON.stringify(layers)), setOption, setMoods, colour: () => colour, setColour };
+	LHG.studio = { toggle, open, close, isOpen, moods: () => [...active], layers: () => JSON.parse(JSON.stringify(layers)), setOption, setOptions, recipe: recipeFor, setMoods, colour: () => colour, setColour };
 	return LHG.studio;
 }
