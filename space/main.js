@@ -402,7 +402,7 @@ function update() { // Zt — one simulation + render frame
 	S.offsetCur.y = S.offsetCur.y + (S.offsetTarget.y - S.offsetCur.y) * k;
 	k = .1; S.mergeTarget = dist < .7 * radius ? 1 : 0; S.mergeTransition += (S.mergeTarget - S.mergeTransition) * k;
 	k = .1; S.diagramVisTarget = !S.isSameOwner || I0.isPreLoading || I1.isPreLoading ? 0 : 1; S.diagramVisibility += (S.diagramVisTarget - S.diagramVisibility) * k;
-	if (S.overrides.alpha !== undefined) S.alpha = S.overrides.alpha; else if (isPreview()) S.alpha = 1; else if (S.isPreLoading && S.alpha < .25) S.alpha += .01; else if (!S.isPreLoading && S.alpha < 1) S.alpha += .02;
+	if (S.overrides.alpha !== undefined) S.alpha = S.overrides.alpha; else if (isPreview()) S.alpha = 1; else if (S.isPreLoading && S.alpha < .25) { const fk = GOV.fadeStep(); if (fk === 1) S.alpha += .01; else S.alpha = Math.min(.25, S.alpha + .01 * fk); } // slow device: faster intro fade (fk 1 = original) else if (!S.isPreLoading && S.alpha < 1) S.alpha += .02;
 
 	const um = points.material.uniforms;
 	um.time = { value: S.time };
