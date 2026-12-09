@@ -19,6 +19,7 @@ import { installLayers } from './studioLayers.js';
 import { installGame } from './studioGame.js';
 import { attachSheetGestures } from './sheetGestures.js';
 import { installColour, SWATCHES } from './studioColour.js';
+import { installOrbs } from './studioOrbs.js';
 
 const CHIPS = ['calm', 'joy', 'wild', 'dream', 'tender', 'tense', 'focus', 'storm'];   // first four stay first (peek row)
 const GLIDE = 72;   // frames (~1.2 s at 60 fps)
@@ -177,7 +178,8 @@ export function installStudio(LHG, opts = {}) {
 	let colour = null;    // Colour row (src/studioColour.js): one swatch id or null; its colours are the base the moods blend from
 	const anyLayer = () => Object.values(layers).some(o => Object.keys(o).length) || !!colour;
 	const resetButton = box.querySelector('.reset');
-	const syncReset = () => { resetButton.disabled = active.size === 0 && !anyLayer(); };
+	let orbs = null;      // multi page (src/studioOrbs.js): with orbs selected, the Studio acts on them only
+	const syncReset = () => { resetButton.disabled = active.size === 0 && !anyLayer() && !(orbs && orbs.touched()); };
 	let resetFence = false;   // discard a queued recipe rebuild when Reset is pressed before its deferred commit
 	let neutral = null;   // the values in force before the first press (re-taken whenever no mood and no layer option is active)
 	const paths = () => { const s = new Set(); for (const k of CHIPS) for (const x of [...(MOODS[k]?.deltas || []), ...(MOODS[k]?.pair || [])]) s.add(x.path);
@@ -187,6 +189,8 @@ export function installStudio(LHG, opts = {}) {
 	const usable = p => { try { const a = LHG.applicable ? LHG.applicable(p) : { active: true }; const v = LHG.get(p); return a.active !== false && v !== undefined && v !== null; } catch (e) { return false; } };
 	const targets = new Map();   // last requested targets: releasing a recipe must cancel a glide even before its first frame
 	function apply(batched = false, ownedOnly = null) {
+		// orbs selected (multi page): compose per orb from its own look; the page-wide values stay as they are
+		if (!ownedOnly && orbs && orbs.apply({ moods: [...active], layers, swatch: colour && SWATCHES[colour] ? SWATCHES[colour].set : null })) { syncReset(); return; }
 		if (!neutral) { neutral = {}; targets.clear(); for (const p of paths()) if (usable(p)) neutral[p] = LHG.get(p); }
 		// A partner or motion type may have become available since the first mood press.
 		if (batched) for (const p of paths()) if (!(p in neutral) && usable(p)) neutral[p] = LHG.get(p);
@@ -313,7 +317,22 @@ export function installStudio(LHG, opts = {}) {
 		const title = document.getElementById('lhg-expr'); if (title) { title.classList.remove('show'); title.textContent = ''; }
 		refreshUsable(); syncReset();
 	};
-	resetButton.addEventListener('click', reset);
+	resetButton.addEventListener('click', () => { if (orbs) orbs.restoreAll(); reset(); });
+	// multi page: selected orbs. When the target changes (select / deselect), the chips show a fresh start for the new target;
+	// orbs keep the look they were given (Reset returns every orb the Studio changed to its own look).
+	const clearChips = () => {
+		active.clear(); for (const L of Object.keys(layers)) delete layers[L]; recipes.clear(); colour = null;
+		for (const c of box.querySelectorAll('.chip[data-mood]')) c.setAttribute('aria-pressed', 'false');
+		if (layerRow) layerRow.render(); if (colourRow) colourRow.render();
+	};
+	try {
+		orbs = installOrbs(box, LHG, { onTarget: (prev, next) => {
+			if (!prev.length && !active.size && !anyLayer()) return;     // nothing chosen yet: nothing to clear
+			if (!prev.length && neutral) { const owned = new Set(targets.keys()); clearChips(); apply(true, owned); targets.clear(); }   // page-wide → selection
+			else clearChips();                                            // selection → other selection or page-wide: orbs keep their look
+			syncReset();
+		} });
+	} catch (e) { console.warn('Studio: orbs', e); }
 	syncReset();
 	LHG.studio = { toggle, open, close, isOpen, reset, moods: () => [...active], layers: () => JSON.parse(JSON.stringify(layers)), setOption, setOptions, recipe: recipeFor, setMoods, colour: () => colour, setColour };
 	return LHG.studio;
