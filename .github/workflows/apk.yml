@@ -1,0 +1,43 @@
+name: Build APK
+# Build only: no tests here, so a build is never blocked by a test. Every run publishes its APK at once.
+on:
+  push:
+    branches: [apk]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: apk-${{ github.run_id }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: gh-pages, path: site }
+      - name: Bundle the live site into the app
+        run: |
+          mkdir -p app/src/main/assets/www
+          rsync -a --exclude .git --exclude .github site/ app/src/main/assets/www/
+          echo "SITE_SHA=$(git -C site rev-parse --short HEAD)" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Build
+        env: { VERSION_CODE: '${{ github.run_number }}' }
+        run: gradle assembleDebug -x lint --no-daemon --stacktrace
+      - name: Name the APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk entangled-grail-${{ github.run_number }}.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: entangled-grail-${{ github.run_number }}
+          path: entangled-grail-${{ github.run_number }}.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: Entangled APK ${{ github.run_number }} (site ${{ env.SITE_SHA }})
+          files: entangled-grail-${{ github.run_number }}.apk
+          make_latest: true

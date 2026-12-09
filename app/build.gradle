@@ -1,0 +1,18 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'io.akeyo.entangled'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'io.akeyo.entangled'
+        minSdk 24
+        targetSdk 34
+        versionCode((System.getenv('VERSION_CODE') ?: '1') as int)
+        versionName "1." + (System.getenv('VERSION_CODE') ?: '0')
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    androidResources { noCompress += ['js', 'html', 'css', 'json', 'glsl'] }
+}
+dependencies { implementation 'androidx.webkit:webkit:1.11.0' }
