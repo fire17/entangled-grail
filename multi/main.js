@@ -211,7 +211,8 @@ function boot() { // Bt
 		S.booted = true;
 		try { window.__LHG_VIEW = installView({ S, getRenderer: () => renderer, getRoot: () => root, getCamera: () => camera, getPoints: () => points, getLines: () => lines,
 			clockFrame: () => (window.__LHG && typeof window.__LHG.frame === 'number' ? window.__LHG.frame : S.frame),
-			claim: (x, y, kind) => (window.__LHG_ORBSEL ? window.__LHG_ORBSEL.claim(x, y, kind) : null) }); } catch (err) { if (window.__LHG_ERR) window.__LHG_ERR.part('view', err); } // VIEW: orbit/pan/zoom, mouse + touch (inert until used)
+			// a press on a bubble drags the bubble; otherwise a press near an orb selects/drags orbs; else the camera
+			claim: (x, y, kind) => (window.__LHG_SPACE && window.__LHG_SPACE.claim(x, y, kind)) || (window.__LHG_ORBSEL ? window.__LHG_ORBSEL.claim(x, y, kind) : null) }); } catch (err) { if (window.__LHG_ERR) window.__LHG_ERR.part('view', err); } // VIEW: orbit/pan/zoom, mouse + touch (inert until used)
 		try { installApi({ S, features, motionParams, get renderer() { return renderer; }, get root() { return root; }, get sim() { return sim; }, get comp() { return comp; }, get points() { return points; }, get lines() { return lines; }, get multi() { return multi; } }); } catch (err) { if (window.__LHG_ERR) window.__LHG_ERR.part('api', err); }
 		try { installUrlState(window.LHG); } catch (err) { if (window.__LHG_ERR) window.__LHG_ERR.part('url', err); } // shareable URL: settings changed via LHG.set go into the address bar (no-op on a plain load)
 		try { installDilation(window.LHG); } catch (err) { if (window.__LHG_ERR) window.__LHG_ERR.part('dilation', err); } // Time Dilation slider (DOM only; at 1x nothing is set)
@@ -455,6 +456,7 @@ function update() { // Zt — one simulation + render frame
 		comp.mesh.material.uniforms.instanceVis = { value: vis };
 		comp.mesh.material.uniforms.topWindow = { value: S.topWindow };
 		if (multi) multi.comp(comp.mesh.material.uniforms);
+		if (S.beforeComposite) S.beforeComposite(); // bubbles hook (space/space.js): per-bubble palette tint (absent until a bubble is tinted)
 		renderer.setRenderTarget(prev);
 		if (S.debugView) renderer.render(comp.debugScene, comp.camera); else renderer.render(comp.scene, comp.camera); // density → palette
 	}

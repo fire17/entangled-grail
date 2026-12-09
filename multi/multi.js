@@ -3,6 +3,7 @@
 // Shaders are the verbatim originals (src/shaders) with exact, counted text patches applied at load time.
 // Mirror mode (default, no orbs API used): the table reproduces the original 2-instance partition exactly.
 // © Bjørn Staal, "Entangled" (fxhash VERTEX 2024) — this file is derived from it, see NOTICE.md
+import { featuresForIteration } from './features.js';
 const THREE = window.THREE;
 
 export const MULTI = new URLSearchParams(location.search).get('multi') !== '0';
@@ -275,6 +276,7 @@ export function createMulti(S) {
 			vis: 0, visTarget: opts.vis ?? 1, palette, weight: opts.weight, r: opts.radius };
 		for (const k of DNA_KEYS) if (opts[k] !== undefined) { M.orbs[slot][k] = Number(opts[k]); M.dnaOn(); }
 		allocate();
+		if (opts.iter !== undefined && opts.iter !== null) applyIter(M.orbs[slot], opts.iter, {}, !opts.palette);
 		return slot;
 	};
 	M.remove = function (id) {
@@ -288,7 +290,7 @@ export function createMulti(S) {
 		assignLinks();
 	};
 	M.list = () => M.orbs.filter(o => o && !o.dead).map(o => ({ id: o.id, x: o.x, y: o.y, size: o.size, vis: +o.vis.toFixed(3), removing: !!o.removing,
-		palette: o.palette.map(c => '#' + c.getHexString()), bands: owner.filter(k => k === o.id).length }));
+		palette: o.palette.map(c => '#' + c.getHexString()), iter: o.iter ?? null, bands: owner.filter(k => k === o.id).length }));
 	M.paletteFrom = function (v) {   // iteration number | [c1, c2] | [bg, c1, c2]
 		if (typeof v === 'number') return S.palettesFor(v)[0].map(h => new THREE.Color(h));
 		const cs = v.map(c => new THREE.Color(c));
@@ -304,7 +306,28 @@ export function createMulti(S) {
 	const tweens = new Map();   // path → {from, to, dur, k, ease, color}
 	const on = () => { if (!M.active) M.enable(S.inst[0]); return M; };
 	const orbOf = id => { const o = M.orbs[id]; if (!o || o.dead) throw new Error('no orb ' + id); return o; };
-	const parse = p => p.match(/^orbs\.(\d+)\.(x|y|size|vis|pos|palette|orbit|weight|radius|coreMotion|shellMotion|coreType|coreScale)(?:\.(bg|c1|c2))?$/);
+	const parse = p => p.match(/^orbs\.(\d+)\.(x|y|size|vis|pos|palette|orbit|weight|radius|iter|coreMotion|shellMotion|coreType|coreScale)(?:\.(bg|c1|c2))?$/);
+	/** orbs.K.iter = N: this orb takes edition N (1..256, same numbering as ?iter) — its palette and its per-orb DNA
+	 *  (shell motion, core motion, core shape, core size) from edition N's feature draw; all live, no reload.
+	 *  The particles are ONE shared sim, so edition literals that are not per-orb (noise offsets, RD path, line web,
+	 *  shell noise) stay the page's. null = back to the page's own DNA (palette kept). {duration} glides palette + core size. */
+	function applyIter(o, v, opts = {}, withPalette = true) {
+		if (v === null) { o.iter = undefined; for (const k of DNA_KEYS) delete o[k]; M.dnaOn(); return null; }
+		const n = ((Math.round(Number(v)) - 1) % 256 + 256) % 256 + 1;
+		if (!Number.isFinite(n)) throw new Error('orbs.K.iter: number 1..256');
+		const { features: F } = featuresForIteration(n);
+		o.iter = n;
+		o.coreMotion = F.motionType0; o.shellMotion = F.motionType1; o.coreType = F.babyTwinType; M.dnaOn();
+		const dur = Math.max(0, Math.round(opts.duration ?? opts.dur ?? 0));
+		if (dur > 0) {
+			set(`orbs.${o.id}.coreScale`, F.babyTwinScale, opts);
+			if (withPalette) set(`orbs.${o.id}.palette`, n, opts);
+		} else {
+			o.coreScale = F.babyTwinScale;
+			if (withPalette) M.paletteFrom(n).forEach((c, j) => o.palette[j].copy(c));
+		}
+		return n;
+	}
 	function applyNow(path, v) {
 		if (path === 'orbs.add') return on().add(v && typeof v === 'object' ? v : {});
 		if (path === 'orbs.remove') { on().remove(Number(v)); return v; }
@@ -316,6 +339,7 @@ export function createMulti(S) {
 		if (key === 'vis') { o.visTarget = Number(v); return v; }
 		if (key === 'orbit') { o.orbit = v ? { ...v, t: 0 } : null; return v; }
 		if (key === 'radius') { o.r = v === null ? undefined : Math.max(10, Number(v)); return v; }
+		if (key === 'iter') return applyIter(o, v);
 		if (key === 'weight') { o.weight = v === null ? undefined : Math.max(.01, Number(v)); allocate(); return v; }
 		if (DNA_KEYS.includes(key)) {   // first use switches the shader to per-orb DNA (dnaMode 1); null = back to the iteration's value
 			if (v === null) delete o[key]; else o[key] = key === 'coreScale' ? Number(v) : Math.round(Number(v));
@@ -334,6 +358,7 @@ export function createMulti(S) {
 		if (m[2] === 'pos') return [o.x, o.y];
 		if (m[2] === 'orbit') return o.orbit ?? null;
 		if (m[2] === 'weight') return o.weight ?? 1;
+		if (m[2] === 'iter') return o.iter ?? null;
 		if (m[2] === 'radius') return orbR(o);
 		if (DNA_KEYS.includes(m[2])) return o[m[2]] ?? dnaDefaults()[m[2]];
 		return m[2] === 'vis' ? o.visTarget : o[m[2]];
@@ -344,6 +369,7 @@ export function createMulti(S) {
 		try {
 			const dur = Math.max(0, Math.round(opts.duration ?? opts.dur ?? 0)), ease = EASE[opts.easing || opts.ease] || EASE.inOutCubic;
 			const m = parse(path);
+			if (m && m[2] === 'iter') { on(); tweens.delete(path); return { ok: true, path, value: applyIter(orbOf(+m[1]), value, opts), kind: 'uniform', tween: dur || undefined }; }
 			if (dur > 0 && m && (m[2] === 'pos' || m[2] === 'palette') && !m[3]) {   // compound → parts
 				if (m[2] === 'pos') { set(`orbs.${m[1]}.x`, value[0], opts); set(`orbs.${m[1]}.y`, value[1], opts); }
 				else { on(); M.paletteFrom(value).forEach((c, j) => set(`orbs.${m[1]}.palette.${['bg', 'c1', 'c2'][j]}`, '#' + c.getHexString(), opts)); }
@@ -368,10 +394,10 @@ export function createMulti(S) {
 		}
 	}
 	function list(U) {
-		U('orbs.add', null, { note: 'value {x, y, size, palette, vis} → new orb id; fades in (N-orb mode)' });
+		U('orbs.add', null, { note: 'value {x, y, size, palette, vis, iter} → new orb id; fades in (N-orb mode)' });
 		U('orbs.remove', null, { note: 'value = orb id; fades out, its particles go to the others' });
 		U('links', get('links'), { note: '[[a,b],…] orb pairs that tether (bridges + core twins)' });
-		if (M.active) for (const o of M.list()) for (const k of ['x', 'y', 'size', 'vis', 'palette', ...DNA_KEYS]) U(`orbs.${o.id}.${k}`, get(`orbs.${o.id}.${k}`));
+		if (M.active) for (const o of M.list()) for (const k of ['x', 'y', 'size', 'vis', 'palette', 'iter', ...DNA_KEYS]) U(`orbs.${o.id}.${k}`, get(`orbs.${o.id}.${k}`), k === 'iter' ? { note: 'edition 1..256 (as ?iter): palette + shell/core motion, core shape/size; {duration} glides; null = page DNA' } : {});
 	}
 	M.api = { set, get, list, stepTweens,
 		helpers: { add: (o = {}) => window.LHG.set('orbs.add', o), remove: id => window.LHG.set('orbs.remove', id),

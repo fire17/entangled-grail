@@ -18,6 +18,7 @@ import { buildLineWeb, packLineWeb, vec3Texture } from './lineWeb.js';
 import { RDPolyline } from './rdPolyline.js';
 import { createScheduler } from './scheduler.js';
 import { MULTI, patchPositionTarget } from './multi.js';
+import { installSpace } from '../space/space.js'; // bubbles.* on the many-orbs page (same module as space/, inert until used)
 import { featuresForIteration } from './features.js';
 import { instanceIndex } from './platform.js';
 const THREE = window.THREE;
@@ -153,6 +154,10 @@ export function installApi(ctx) {
 
 	/** timeline/tween clock: the harness's virtual frame (window.__LHG.frame) if present, else the sim frame */
 	const clockFrame = () => (window.__LHG && typeof window.__LHG.frame === 'number' ? window.__LHG.frame : S.frame);
+	// bubbles (space/space.js) on this page: nothing runs until the first bubbles.* call or a drag on a bubble; they spawn from
+	// and re-absorb into the nearest live orb (multi publishes S.orbs). Needs the shared view (src/view.js).
+	let space = null;
+	try { if (window.__LHG_VIEW) { space = installSpace(ctx, clockFrame, window.__LHG_VIEW); window.__LHG_SPACE = space; } } catch (err) { space = null; if (window.__LHG_ERR) window.__LHG_ERR.part('bubbles', err); }
 
 	// ---------------- per-frame driver (installed only when something needs it) ----------------
 	function ensureDriver() { if (!S.onFrame) S.onFrame = onFrame; }
@@ -379,6 +384,10 @@ export function installApi(ctx) {
 	function set(path, value, opts = {}) {
 		try {
 			if (window.__LHG_VIEW && window.__LHG_VIEW.handles(path)) return window.__LHG_VIEW.set(path, value, opts);   // view.* (src/view.js)
+			if (space && space.handles(path)) {   // bubbles.* (space/space.js)
+				if (path === 'bubbles.add' && Array.isArray(value)) return { ok: true, path, results: value.map(v => space.set(path, v, opts)) };
+				return space.set(path, value, opts);
+			}
 			path = normPath(path);
 			if (ctx.multi) { const r = ctx.multi.api.set(path, value, opts); if (r) return r; } // N orbs (multi.js)
 			if (ctx.multi && ctx.multi.active && /^pair\./.test(path)) return { ok: false, error: 'N-orb mode: pair.* is disabled (use orbs.* / links)' };
@@ -604,7 +613,7 @@ export function installApi(ctx) {
 		return yes;
 	}
 
-	function get(path) { if (window.__LHG_VIEW && window.__LHG_VIEW.handles(path)) return window.__LHG_VIEW.get(path); const v = current(normPath(path)); return v instanceof THREE.Color ? '#' + v.getHexString() : v; }
+	function get(path) { if (window.__LHG_VIEW && window.__LHG_VIEW.handles(path)) return window.__LHG_VIEW.get(path); if (space && space.handles(path)) return space.get(path); const v = current(normPath(path)); return v instanceof THREE.Color ? '#' + v.getHexString() : v; }
 	/**
 	 * reset() with no path = back to the boot state of this page: cancels tweens/slews/timeline/pending morph, removes every
 	 * override, restores palette, motion params, the boot RD path + line web (if a morph swapped them), the pristine shader
@@ -651,6 +660,7 @@ export function installApi(ctx) {
 	function isPristine() {
 		const v = ctx.sim.vars.positionTarget.material.fragmentShader;
 		if (window.__LHG_VIEW && window.__LHG_VIEW.isActive()) return false;
+		if (space && space.isActive()) return false;
 		return v.endsWith(glsl('sim/positionTarget.frag', pristine)) && !S.ext && !Object.keys(valueOf).length && !S.pristineColorFS;
 	}
 	function timeline(obj) {
@@ -666,8 +676,8 @@ export function installApi(ctx) {
 	}
 
 	if (ctx.multi) ctx.multi.requestRecompile = () => { if (!S.dnaCompiled) recompile(); };
-	const listAll = () => { const out = list(); if (ctx.multi) ctx.multi.api.list((p, value, extra = {}) => out.push({ path: p, kind: 'uniform', value, ...extra })); return out; };
-	window.LHG = { view: window.__LHG_VIEW, orbs: ctx.multi ? ctx.multi.api.helpers : undefined, set, get, list: listAll, reset, isPristine, timeline, morphTo, morphExact, sceneOf, applyScene, applicable, limits: LIMITS, version: 8, get morphing() { return !!S.pendingMorph; }, ready: true, get frame() { return clockFrame(); }, get simFrame() { return S.frame; } };
+	const listAll = () => { const out = list(); if (space) out.push(...space.list().filter(e => e.kind === 'space')); if (ctx.multi) ctx.multi.api.list((p, value, extra = {}) => out.push({ path: p, kind: 'uniform', value, ...extra })); return out; };
+	window.LHG = { bubbles: space ? space.bubbles : undefined, view: window.__LHG_VIEW, orbs: ctx.multi ? ctx.multi.api.helpers : undefined, set, get, list: listAll, reset, isPristine, timeline, morphTo, morphExact, sceneOf, applyScene, applicable, limits: LIMITS, version: 8, get morphing() { return !!S.pendingMorph; }, ready: true, get frame() { return clockFrame(); }, get simFrame() { return S.frame; } };
 	if (S.pendingTimeline) timeline(S.pendingTimeline);
 	return window.LHG;
 }
