@@ -10,6 +10,7 @@ export const MULTI = new URLSearchParams(location.search).get('multi') !== '0';
 export const MAX_ORBS = 8, NULL_ORB = 8, SLOTS = 9, BANDS = 120;
 // per-orb DNA (opt-in): motion types 0 noise orbit · 1 polar drift · 2 RD walkers; core 0 sphere · 1 icosa · 2 cube · 3 octa
 export const DNA_KEYS = ['coreMotion', 'shellMotion', 'coreType', 'coreScale'];
+// per-orb motion speed (orbs.K.speed, 0..3): a per-orb clock phase, compiled in with the DNA stage
 // bands whose particles are core twins in the original (sin(iRat·4π) > 0  ⇔  iRat ∈ (0,.25) ∪ (.5,.75))
 const TWIN_BANDS = [...Array(30).keys(), ...Array.from({ length: 30 }, (_, k) => 60 + k)];
 const SHELL_BANDS = [...Array.from({ length: 30 }, (_, k) => 30 + k), ...Array.from({ length: 30 }, (_, k) => 90 + k)];
@@ -53,11 +54,15 @@ export function patchPositionTarget(src, dna = false) {
 	// a shell particle moves like ITS orb's shell; a core-twin particle sits in its PARTNER, so it moves and is shaped
 	// like the partner's core (the original's core is made of the other orb's particles)
 	return patch(out, 'positionTarget+dna', [
-		['uniform int colorMode;\n', 'uniform int colorMode;\nuniform int orbCoreMotion[9];\nuniform int orbShellMotion[9];\nuniform int orbCoreType[9];\nuniform float orbCoreScale[9];\n'],
+		['uniform int colorMode;\n', 'uniform int colorMode;\nuniform float orbTimePhase[9];\nuniform int orbCoreMotion[9];\nuniform int orbShellMotion[9];\nuniform int orbCoreType[9];\nuniform float orbCoreScale[9];\n'],
 		['float sphereRadius = orbRadius[index == 0 ? idOf0 : idOf1];\n', 'float sphereRadius = orbRadius[index == 0 ? idOf0 : idOf1];\nint dnaMy = index == 0 ? idOf0 : idOf1;\nint dnaOther = index == 0 ? idOf1 : idOf0;\n'],
 		['int behaviourType = isBabyTwin ? mType0 : mType1;\n', 'mType0 = orbCoreMotion[dnaOther];\nmType1 = orbShellMotion[dnaMy];\nint behaviourType = isBabyTwin ? mType0 : mType1;\n'],
 		['vec4 w = instanceShape[idOf0];\n', 'behaviourType = isBabyTwin ? mType0 : mType1;\nvec4 w = instanceShape[idOf0];\n'],
 		['if (isPreLoading != 1 && isBabyTwin && babyTwinType > 0)', 'babyTwinType = orbCoreType[dnaOther];\nif (isPreLoading != 1 && isBabyTwin && babyTwinType > 0)'],
+		// per-orb speed: from here on `time` in main() is this particle's ORB clock = global time + the orb's CPU-integrated
+		// phase (speed 1 → phase 0 → the global clock exactly). Shell particles run on their own orb, core twins on the partner
+		// they sit in (as the DNA above). Covers every motion block and the orb's spin; helper functions keep the global clock.
+		['int otherId = index == 0 ? idOf1 : idOf0;\n', 'int otherId = index == 0 ? idOf1 : idOf0;\nfloat lhgOrbTime = time + orbTimePhase[isBabyTwin ? otherId : myId];\nfloat time = lhgOrbTime;\n'],
 		['float fromScale = 1.0 + (.3 * iVis2);', 'toScale = orbCoreScale[otherId] * instanceVis[otherId];\nfloat fromScale = 1.0 + (.3 * iVis2);'],
 	]);
 }
@@ -189,6 +194,7 @@ export function createMulti(S) {
 				const a = (o.orbit.phase ?? 0) * Math.PI / 180 + 2 * Math.PI * (o.orbit.t = (o.orbit.t ?? 0) + 1) / (o.orbit.period || 600);
 				o.x = c.x + Math.cos(a) * o.orbit.r; o.y = c.y + Math.sin(a) * o.orbit.r * (o.orbit.squash ?? 1);
 			}
+			stepMotion();
 			for (const o of M.orbs) if (o && !o.dead) {
 				shapes[o.id] = new THREE.Vector4(o.x - W / 2, o.y - o.size / 2, W, o.size);
 				vis[o.id] = o.vis; radii[o.id] = o.radius = orbR(o);
@@ -227,6 +233,11 @@ export function createMulti(S) {
 			const o = M.active && M.orbs[k] && !M.orbs[k].dead ? M.orbs[k] : null;
 			cm.push(o?.coreMotion ?? d.coreMotion); sm.push(o?.shellMotion ?? d.shellMotion); ct.push(o?.coreType ?? d.coreType); cs.push(o?.coreScale ?? d.coreScale);
 		}
+		// per-orb speed → clock phase, integrated on the CPU (continuous at every speed change; 0 freezes the orb's motion)
+		const tNow = S.time ?? 0, dtS = M.lastT === undefined ? 0 : Math.max(0, Math.min(.25, tNow - M.lastT)); M.lastT = tNow;
+		const ph = M.phase || (M.phase = new Array(SLOTS).fill(0));
+		for (let k = 0; k < SLOTS; k++) { const o = M.active && M.orbs[k] && !M.orbs[k].dead ? M.orbs[k] : null; const sp = o?.speed ?? 1; if (sp !== 1) ph[k] += (sp - 1) * dtS; else if (!o) ph[k] = 0; }
+		tu.orbTimePhase = { value: ph };
 		tu.orbCoreMotion = { value: cm }; tu.orbShellMotion = { value: sm }; tu.orbCoreType = { value: ct }; tu.orbCoreScale = { value: cs };
 	};
 	/** the page iteration's own values (what the baked literals hold) */
@@ -235,6 +246,36 @@ export function createMulti(S) {
 		return { coreMotion: f.motionType0 ?? 1, shellMotion: f.motionType1 ?? 1, coreType: f.babyTwinType ?? 0, coreScale: f.babyTwinScale ?? .4 };
 	}
 	M.dna = false;
+	/** free-orb motion, per frame on the CPU (positions only; the sim follows through instanceShape).
+	 *  drift (orbs.K.drift, 0..1): the orb wanders by itself — a slow, smooth heading from incommensurate sines (its own
+	 *  phases, so no two orbs move alike), up to ~1.2 px/frame at 1, kept inside the canvas by a soft wall. 0 = stays put.
+	 *  An orb that is orbiting, or was placed by orbs.K.pos/x/y in the last 3 frames (a drag in progress), is left alone. */
+	M.motionFrame = 0;
+	function stepMotion() {
+		const f = ++M.motionFrame, W = window.innerWidth, H = window.innerHeight;
+		for (const o of M.orbs) {
+			if (!o || o.dead || o.orbit) continue;
+			if (f - (o.heldAt ?? -99) < 3) { if (o.hv) o.hv.x = o.hv.y = 0; continue; }   // being dragged: no wander, no spring
+			const d = o.drift ?? 0;
+			if (d > 0) {
+				const ph = o.id * 2.399 + 0.7, t = f / 60;
+				const a = Math.sin(t * .11 + ph) * 2.1 + Math.sin(t * .037 + ph * 3.1) * 3.3 + Math.sin(t * .23 + ph * .5) * .6;
+				const v = 1.2 * d, m = Math.min(W, H) * .08;
+				let vx = Math.cos(a) * v, vy = Math.sin(a) * v;
+				if (o.x < m) vx += (m - o.x) * .02; else if (o.x > W - m) vx -= (o.x - (W - m)) * .02;
+				if (o.y < m) vy += (m - o.y) * .02; else if (o.y > H - m) vy -= (o.y - (H - m)) * .02;
+				o.x += vx; o.y += vy;
+			}
+			// tied (orbs.K.home set): spring back toward the home point once released — critically damped, ~1 s to settle.
+			// free (home null): stays where it is dropped. With drift as well, the orb wanders around its home on the spring.
+			if (o.home) {
+				const k = .012 * (o.homeStrength ?? 1), c = 2 * Math.sqrt(k);
+				o.hv = o.hv || { x: 0, y: 0 };
+				o.hv.x = o.hv.x * (1 - c) + (o.home.x - o.x) * k; o.hv.y = o.hv.y * (1 - c) + (o.home.y - o.y) * k;
+				o.x += o.hv.x; o.y += o.hv.y;
+			}
+		}
+	}
 	/** first per-orb DNA use: compile the DNA stage into positionTarget once (sim state is kept) */
 	M.dnaOn = function () { if (M.dna) return; M.dna = true; if (M.requestRecompile) M.requestRecompile(); };
 
@@ -306,7 +347,7 @@ export function createMulti(S) {
 	const tweens = new Map();   // path → {from, to, dur, k, ease, color}
 	const on = () => { if (!M.active) M.enable(S.inst[0]); return M; };
 	const orbOf = id => { const o = M.orbs[id]; if (!o || o.dead) throw new Error('no orb ' + id); return o; };
-	const parse = p => p.match(/^orbs\.(\d+)\.(x|y|size|vis|pos|palette|orbit|weight|radius|iter|coreMotion|shellMotion|coreType|coreScale)(?:\.(bg|c1|c2))?$/);
+	const parse = p => p.match(/^orbs\.(\d+)\.(x|y|size|vis|pos|palette|orbit|weight|radius|iter|speed|drift|home|homeStrength|coreMotion|shellMotion|coreType|coreScale)(?:\.(bg|c1|c2))?$/);
 	/** orbs.K.iter = N: this orb takes edition N (1..256, same numbering as ?iter) — its palette and its per-orb DNA
 	 *  (shell motion, core motion, core shape, core size) from edition N's feature draw; all live, no reload.
 	 *  The particles are ONE shared sim, so edition literals that are not per-orb (noise offsets, RD path, line web,
@@ -335,11 +376,20 @@ export function createMulti(S) {
 		const m = parse(path); on(); const o = orbOf(+m[1]), key = m[2];
 		if (m[3]) { o.palette[SLOT[m[3]]].set(v); return '#' + o.palette[SLOT[m[3]]].getHexString(); }
 		if (key === 'palette') { M.paletteFrom(v).forEach((c, j) => o.palette[j].copy(c)); return o.palette.map(c => '#' + c.getHexString()); }
-		if (key === 'pos') { o.x = Number(v[0]); o.y = Number(v[1]); return [o.x, o.y]; }
+		if (key === 'pos') { o.x = Number(v[0]); o.y = Number(v[1]); o.heldAt = M.motionFrame; return [o.x, o.y]; }
+		if (key === 'x' || key === 'y') { o[key] = Number(v); o.heldAt = M.motionFrame; return v; }
+		if (key === 'home') {   // [x, y] | 'here' (tie to where it is now) | null (free: stays where dropped)
+			if (v === null || v === false) { o.home = null; return null; }
+			o.home = v === 'here' || v === true ? { x: o.x, y: o.y } : { x: Number(v[0] ?? v.x), y: Number(v[1] ?? v.y) };
+			return [o.home.x, o.home.y];
+		}
+		if (key === 'homeStrength') { o.homeStrength = v === null ? undefined : Math.max(.05, Math.min(4, Number(v))); return v; }
+		if (key === 'drift') { if (v === null) { delete o.drift; return null; } o.drift = Math.max(0, Math.min(1, Number(v))); return o.drift; }
 		if (key === 'vis') { o.visTarget = Number(v); return v; }
 		if (key === 'orbit') { o.orbit = v ? { ...v, t: 0 } : null; return v; }
 		if (key === 'radius') { o.r = v === null ? undefined : Math.max(10, Number(v)); return v; }
 		if (key === 'iter') return applyIter(o, v);
+		if (key === 'speed') { if (v === null) { delete o.speed; return null; } o.speed = Math.max(0, Math.min(3, Number(v))); M.dnaOn(); return o.speed; }
 		if (key === 'weight') { o.weight = v === null ? undefined : Math.max(.01, Number(v)); allocate(); return v; }
 		if (DNA_KEYS.includes(key)) {   // first use switches the shader to per-orb DNA (dnaMode 1); null = back to the iteration's value
 			if (v === null) delete o[key]; else o[key] = key === 'coreScale' ? Number(v) : Math.round(Number(v));
@@ -359,6 +409,10 @@ export function createMulti(S) {
 		if (m[2] === 'orbit') return o.orbit ?? null;
 		if (m[2] === 'weight') return o.weight ?? 1;
 		if (m[2] === 'iter') return o.iter ?? null;
+		if (m[2] === 'speed') return o.speed ?? 1;
+		if (m[2] === 'drift') return o.drift ?? 0;
+		if (m[2] === 'home') return o.home ? [o.home.x, o.home.y] : null;
+		if (m[2] === 'homeStrength') return o.homeStrength ?? 1;
 		if (m[2] === 'radius') return orbR(o);
 		if (DNA_KEYS.includes(m[2])) return o[m[2]] ?? dnaDefaults()[m[2]];
 		return m[2] === 'vis' ? o.visTarget : o[m[2]];
@@ -375,6 +429,8 @@ export function createMulti(S) {
 				else { on(); M.paletteFrom(value).forEach((c, j) => set(`orbs.${m[1]}.palette.${['bg', 'c1', 'c2'][j]}`, '#' + c.getHexString(), opts)); }
 				return { ok: true, path, value, kind: 'uniform', tween: dur };
 			}
+			if (dur > 0 && m && m[2] === 'speed') { on(); M.dnaOn(); const o = orbOf(+m[1]); tweens.set(path, { from: o.speed ?? 1, to: Math.max(0, Math.min(3, Number(value))), dur, k: 0, ease }); return { ok: true, path, value, kind: 'uniform', tween: dur }; }
+			if (dur > 0 && m && m[2] === 'drift') { on(); const o = orbOf(+m[1]); tweens.set(path, { from: o.drift ?? 0, to: Math.max(0, Math.min(1, Number(value))), dur, k: 0, ease }); return { ok: true, path, value, kind: 'uniform', tween: dur }; }
 			if (dur > 0 && m && (['x', 'y', 'size', 'vis', 'radius', 'coreScale'].includes(m[2]) || m[3])) {
 				if (m[2] === 'coreScale') { on(); M.dnaOn(); const o = orbOf(+m[1]); tweens.set(path, { from: Number(o.coreScale ?? dnaDefaults().coreScale), to: Number(value), dur, k: 0, ease }); return { ok: true, path, value, kind: 'uniform', tween: dur }; }
 				on(); const o = orbOf(+m[1]);
@@ -397,7 +453,7 @@ export function createMulti(S) {
 		U('orbs.add', null, { note: 'value {x, y, size, palette, vis, iter} → new orb id; fades in (N-orb mode)' });
 		U('orbs.remove', null, { note: 'value = orb id; fades out, its particles go to the others' });
 		U('links', get('links'), { note: '[[a,b],…] orb pairs that tether (bridges + core twins)' });
-		if (M.active) for (const o of M.list()) for (const k of ['x', 'y', 'size', 'vis', 'palette', 'iter', ...DNA_KEYS]) U(`orbs.${o.id}.${k}`, get(`orbs.${o.id}.${k}`), k === 'iter' ? { note: 'edition 1..256 (as ?iter): palette + shell/core motion, core shape/size; {duration} glides; null = page DNA' } : {});
+		if (M.active) for (const o of M.list()) for (const k of ['x', 'y', 'size', 'vis', 'palette', 'iter', 'speed', 'drift', 'home', ...DNA_KEYS]) U(`orbs.${o.id}.${k}`, get(`orbs.${o.id}.${k}`), k === 'home' ? { note: "tied: [x,y] or 'here' — springs back there after a drag; null = free (stays where dropped). orbs.K.homeStrength 0.05..4" } : k === 'drift' ? { note: 'free radical: wanders by itself, 0..1 (0 = stays put); {duration} glides' } : k === 'speed' ? { note: 'motion speed × of this orb, 0..3 (0 = frozen motion); {duration} glides' } : k === 'iter' ? { note: 'edition 1..256 (as ?iter): palette + shell/core motion, core shape/size; {duration} glides; null = page DNA' } : {});
 	}
 	M.api = { set, get, list, stepTweens,
 		helpers: { add: (o = {}) => window.LHG.set('orbs.add', o), remove: id => window.LHG.set('orbs.remove', id),
