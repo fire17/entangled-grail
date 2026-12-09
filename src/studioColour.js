@@ -36,7 +36,7 @@ const CSS = `
 #lhg-studio .col .name{font-size:13px;line-height:1.4;color:var(--lhg-fg-dim);margin:2px 2px 0;min-height:19px;overflow-wrap:anywhere}
 #lhg-studio .col .row{transition:opacity var(--lhg-dur) var(--lhg-ease)}#lhg-studio .col.muted .row{opacity:.4}
 #lhg-studio .col.muted .sw[aria-pressed=true]::after{border-color:var(--lhg-fg-faint)}
-@media (max-width:640px){#lhg-studio:not(.full) .col{display:none}}
+@media (max-width:640px){#lhg-studio:not(.full) .col{margin-top:8px}#lhg-studio:not(.full) .col .ttl{margin-bottom:6px}#lhg-studio:not(.full) .col .name{display:none}}   /* closed sheet: Colour stays reachable, compact (its status line shows once open) */
 @media (prefers-reduced-motion:reduce){#lhg-studio .sw,#lhg-studio .sw i,#lhg-studio .sw::before,#lhg-studio .sw::after,#lhg-studio .col .row{transition:none}
  #lhg-studio .sw[aria-pressed=true] i,#lhg-studio .sw:active i{transform:none}}
 `;

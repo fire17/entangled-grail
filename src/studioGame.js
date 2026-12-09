@@ -29,7 +29,7 @@ const CSS = `
 #lhg-studio .game button:active{transform:scale(.95);transition-duration:80ms}
 #lhg-studio .game .surprise{background:var(--lhg-accent);border-color:transparent;color:var(--lhg-on-accent)}
 @media (pointer:coarse){#lhg-studio .game button{height:44px}}
-@media (max-width:640px){#lhg-studio:not(.full) .game{display:none}}
+@media (max-width:640px){#lhg-studio:not(.full) .game{margin-top:8px;padding-top:8px;flex-wrap:nowrap}#lhg-studio:not(.full) .game .count{display:none}}   /* closed sheet: Surprise / Share / Reset / More in one compact row (the counter shows once open) */
 #lhg-expr{position:fixed;left:50%;top:max(28px,calc(env(safe-area-inset-top) + 12px));transform:translate(-50%,-8px) scale(.98);z-index:9999;pointer-events:none;
  font:700 28px/1.15 var(--lhg-font);letter-spacing:-.02em;color:var(--lhg-fg);text-align:center;text-shadow:0 2px 24px rgba(0,0,0,.55);
  -webkit-font-smoothing:antialiased;opacity:0;filter:blur(6px);
