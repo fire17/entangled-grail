@@ -8,6 +8,9 @@
 // in step); time.speed is set at once (it is a rate, and the bar then shows the exact value). Releasing every chip glides
 // back to the values in force before the first press. Paths that do not act on this page (LHG.applicable) are skipped; a
 // mood with no active path is shown disabled and says why on tap.
+// Simple by default: Mood, Colour and one action row (Surprise, Share, Reset, More); Speed stays in the Time Dilation bar.
+// More reveals the rest (Layers with its recipes, the 'Advanced controls' slider panel) and is kept in the address as
+// more=1, so a shared link opens the same view. Old links without it open the simple view; their values restore as before.
 // "Advanced" opens the full control panel (data-keep, so the touch shell does not close it on sight).
 // © Bjørn Staal, "Entangled" (fxhash VERTEX 2024) — this file is part of a study derived from it, see NOTICE.md
 import { ensureUi } from './ui.js';
@@ -43,40 +46,38 @@ const CSS = `
 #lhg-studio .adv{flex:none;height:44px;padding:0 16px;border-radius:22px;border:0;background:none;color:var(--lhg-accent);
  font:500 15px/1 var(--lhg-font);cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background-color var(--lhg-dur) var(--lhg-ease)}
 @media (hover:hover){#lhg-studio .adv:hover{background:var(--lhg-fill)}}
+/* simple view: Mood, Colour and one action row; Layers and the Advanced line only after More */
+#lhg-studio .row .adv{display:none}
 #lhg-studio .more{display:none}
-#lhg-studio .more .hint{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#lhg-studio .reset{flex:none;height:44px;padding:0 12px;border:0;border-radius:var(--lhg-radius);background:none;color:var(--lhg-fg-dim);
- font:500 15px/1 var(--lhg-font);cursor:pointer;touch-action:manipulation;transition:background-color var(--lhg-dur) var(--lhg-ease)}
+#lhg-studio.xpd .more{display:flex;justify-content:flex-end;align-items:center;gap:8px;order:99;margin-top:12px;padding-top:10px;border-top:.5px solid var(--lhg-hairline)}
+#lhg-studio:not(.xpd) .lay{display:none}
+#lhg-studio .reset,#lhg-studio .xp{flex:none;height:44px;padding:0 12px;border:0;border-radius:22px;background:none;color:var(--lhg-fg-dim);
+ font:500 15px/1 var(--lhg-font);letter-spacing:-.01em;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+ transition:background-color var(--lhg-dur) var(--lhg-ease),color var(--lhg-dur) var(--lhg-ease)}
+#lhg-studio .game .reset,#lhg-studio .game .xp{background:none;border-color:transparent;color:var(--lhg-fg-dim);padding:0 12px}
+#lhg-studio .xp[aria-expanded=true]{color:var(--lhg-fg)}
+#lhg-studio .xp::after{content:'';display:inline-block;width:6px;height:6px;margin:0 2px 2px 8px;vertical-align:middle;border-right:1.5px solid currentColor;
+ border-bottom:1.5px solid currentColor;transform:rotate(45deg);transition:transform var(--lhg-dur) var(--lhg-ease)}
+#lhg-studio .xp[aria-expanded=true]::after{transform:rotate(225deg) translate(-2px,-2px)}
 #lhg-studio .reset:disabled{opacity:.38;cursor:default}
-#lhg-studio .reset:focus-visible{outline:2px solid var(--lhg-accent);outline-offset:2px}
-@media (hover:hover){#lhg-studio .reset:hover:not(:disabled){background:var(--lhg-fill)}}
+#lhg-studio .reset:focus-visible,#lhg-studio .xp:focus-visible{outline:2px solid var(--lhg-accent);outline-offset:2px}
+@media (hover:hover){#lhg-studio .reset:hover:not(:disabled),#lhg-studio .xp:hover{background:var(--lhg-fill);color:var(--lhg-fg)}}
 #lhg-studio .chip[aria-disabled=true]{opacity:.38;cursor:not-allowed}#lhg-studio .chip[aria-disabled=true][aria-pressed=true]{background:rgba(255,255,255,.06);color:var(--lhg-fg)}
 #lhg-studio .why{font-size:13px;line-height:1.35;color:var(--lhg-fg-dim);margin:8px 2px 0}#lhg-studio .why:empty{display:none}
 @media (min-width:641px){
  #lhg-studio{left:50%;transform:translateX(-50%);bottom:calc(max(var(--lhg-dock, 0px), 56px) + 12px);width:min(560px,calc(100vw - 32px));
   border-radius:var(--lhg-radius-lg);padding:14px 16px 16px}
- #lhg-studio.closed{display:none}
- #lhg-studio .row .adv{display:none}   /* with 8 chips the row scrolls: an Advanced pill at its end was clipped off the card */
- #lhg-studio .more{display:flex;gap:8px;align-items:center;margin-top:10px}
- #lhg-studio .more .hint{flex:1;font-size:13px;color:var(--lhg-fg-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
- /* compact by default: the Mood row + this one line; Colour, the game row and Layers open on demand (More) */
- #lhg-studio:not(.xpd) .col,#lhg-studio:not(.xpd) .game,#lhg-studio:not(.xpd) .lay{display:none}
- #lhg-studio.xpd .more{order:99;margin-top:12px}
  /* never taller than the space below the orb's centre (the canvas centre); the content scrolls inside */
  #lhg-studio{display:flex;flex-direction:column;max-height:calc(50vh - max(var(--lhg-dock, 0px), 56px) - 24px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
- #lhg-studio.closed{display:none}
- #lhg-studio .xp{flex:none;height:32px;padding:0 14px;border-radius:16px;border:.5px solid var(--lhg-hairline);background:var(--lhg-fill);color:var(--lhg-fg);
-  font:500 15px/1 var(--lhg-font);cursor:pointer;-webkit-tap-highlight-color:transparent}
- #lhg-studio .xp[aria-expanded=true]{background:var(--lhg-fill-hover)}}
-#lhg-studio .xp{display:none}
-@media (min-width:641px){#lhg-studio .xp{display:inline-block}}
+ #lhg-studio.closed{display:none}}
 @media (max-width:640px){
  #lhg-studio{left:0;right:0;bottom:0;border-radius:var(--lhg-radius-lg) var(--lhg-radius-lg) 0 0;border-width:.5px 0 0;padding:0 16px calc(12px + env(safe-area-inset-bottom, 0px))}
  #lhg-studio .grab{display:block;width:100%;height:28px;margin:0;padding:0;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:none}
  #lhg-studio .grab::before{content:"";display:block;margin:10px auto 0;width:36px;height:5px;border-radius:3px;background:rgba(255,255,255,.3)}
- #lhg-studio .row .adv{display:none}
- #lhg-studio.full .more{display:flex;gap:8px;align-items:center;margin-top:12px}
- #lhg-studio .more .hint{font-size:13px;color:var(--lhg-fg-faint)}
+ /* open sheet: never above the orb's centre; content beyond scrolls inside */
+ #lhg-studio.full{max-height:calc(50vh - 8px);overflow-y:auto;overscroll-behavior:contain}
+ #lhg-studio.full.xpd .more{display:flex}
+ #lhg-studio:not(.full) .more{display:none}
  #lhg-toggle{display:none!important}}   /* phones: the sheet's grabber is the way in; the old button would sit on top of it */
 @media (prefers-reduced-motion:reduce){#lhg-studio.sized{transition:none}#lhg-studio .chip{transition:none}#lhg-studio .chip[aria-pressed=true],#lhg-studio .chip:active{transform:none}}
 `;
@@ -89,10 +90,10 @@ export function installStudio(LHG, opts = {}) {
 	const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
 	const box = document.createElement('div'); box.id = 'lhg-studio'; box.setAttribute('role', 'region'); box.setAttribute('aria-label', 'Studio');
 	const chips = CHIPS.filter(k => MOODS[k]).map(k => `<button type="button" class="chip" data-mood="${k}" aria-pressed="false">${MOODS[k].label}</button>`).join('');
-	box.innerHTML = '<button type="button" class="grab" aria-label="More" aria-expanded="false"></button><div class="ttl">Mood</div>' +
+	box.innerHTML = '<button type="button" class="grab" aria-label="Expand Studio" aria-expanded="false"></button><div class="ttl">Mood</div>' +
 		`<div class="row">${chips}<button type="button" class="adv">Advanced</button></div><div class="why" aria-live="polite"></div>` +
-		'<div class="more"><button type="button" class="xp" aria-expanded="false">More</button><span class="hint">Moods mix: press more than one</span>' +
-		'<button type="button" class="reset" disabled>Reset</button><button type="button" class="adv">Advanced controls</button></div>';
+		'<button type="button" class="reset" disabled>Reset</button><button type="button" class="xp" aria-expanded="false">More</button>' +
+		'<div class="more"><button type="button" class="adv">Advanced controls</button></div>';
 	box.addEventListener('mousemove', e => e.stopPropagation());   // the original piece's controller cancels window mousemoves
 	// keys on a focused chip stay in the sheet: Space would also pause the page, D/S/P/digits reach main.js; Esc closes
 	box.addEventListener('keydown', e => { if (e.key === 'Tab') return; e.stopPropagation(); if (e.key === 'Escape') { close(); e.target.blur && e.target.blur(); } });
@@ -104,7 +105,7 @@ export function installStudio(LHG, opts = {}) {
 	const isOpen = () => (phone.matches ? full : cardOpen);
 	const render = () => {
 		box.classList.toggle('full', full); box.classList.toggle('closed', !cardOpen);
-		grab.setAttribute('aria-expanded', String(full)); grab.setAttribute('aria-label', full ? 'Less' : 'More');
+		grab.setAttribute('aria-expanded', String(full)); grab.setAttribute('aria-label', full ? 'Collapse Studio' : 'Expand Studio');   // 'More' is the settings toggle
 	};
 	const panel = () => document.getElementById('lhg-panel');
 	const open = () => { if (gest && phone.matches) { gest.snapTo(1); return; } if (phone.matches) full = true; else { cardOpen = true; const p = panel(); if (p) p.classList.add('hidden'); } render(); };
@@ -152,10 +153,23 @@ export function installStudio(LHG, opts = {}) {
 		if (!phone.matches) { cardOpen = false; render(); }
 	};
 	for (const b of box.querySelectorAll('.adv')) b.addEventListener('click', advanced);
-	// desktop: More / Less opens Colour, the game row and Layers (the card stays compact by default, below the orb's centre)
+	// More / Less: Layers (with its recipes) and the Advanced controls line. The view is part of the shareable address as more=1
+	// (a view flag, not a setting: urlstate.js leaves every parameter that does not start with "s." alone).
 	const xp = box.querySelector('.xp');
-	const setXp = on => { box.classList.toggle('xpd', on); xp.setAttribute('aria-expanded', String(on)); xp.textContent = on ? 'Less' : 'More'; if (!on) box.scrollTop = 0; };
+	const MORE = 'more';
+	const setXp = (on, { write = true } = {}) => {
+		box.classList.toggle('xpd', on); xp.setAttribute('aria-expanded', String(on)); xp.textContent = on ? 'Less' : 'More';
+		if (!on) box.scrollTop = 0;
+		if (!write) return;
+		try {
+			const q = new URLSearchParams(location.search);
+			if (on) q.set(MORE, '1'); else q.delete(MORE);
+			const s = q.toString(), url = location.pathname + (s ? '?' + s : '') + location.hash;
+			if (url !== location.pathname + location.search + location.hash) history.replaceState(history.state, '', url);
+		} catch (e) {}
+	};
 	xp.addEventListener('click', () => setXp(!box.classList.contains('xpd')));
+	setXp(new URLSearchParams(location.search).get(MORE) === '1', { write: false });
 
 	// ---- moods
 	const active = new Set();
@@ -273,6 +287,10 @@ export function installStudio(LHG, opts = {}) {
 		why.textContent = ''; apply(); if (game) game.onChange(active); if (colourRow) colourRow.render(); };
 	const canUse = id => moodPaths(id).some(usable);
 	try { game = installGame(box, { ids: () => CHIPS.filter(k => MOODS[k]), moods: () => [...active], setMoods, canUse }); } catch (e) { console.warn('Studio: game', e); }
+	// one action row in the simple view: Surprise and Share (game row), then Reset and More beside them
+	{ const g = box.querySelector('.game');
+		if (g) g.append(box.querySelector('.reset'), xp);
+		else { const a = document.createElement('div'); a.className = 'game'; a.append(box.querySelector('.reset'), xp); box.insertBefore(a, box.querySelector('.lay') || box.querySelector('.more')); } }
 	// Colour row (src/studioColour.js): records the swatch here; apply() uses it while no mood is on (the row dims otherwise)
 	const setColour = id => { colour = id && SWATCHES[id] ? id : null; apply(); };
 	try { colourRow = installColour(box, { colour: () => colour, setColour, moodsOn: () => active.size > 0 }); } catch (e) { console.warn('Studio: colour', e); }
