@@ -1,11 +1,11 @@
 name: Build APK
-# Build only: no tests here, so a build is never blocked by a test. Every run publishes its APK at once.
+# Build only: no tests here, so a build is never blocked by a test. Every run uploads its APK as an artifact at once.
 on:
   push:
     branches: [apk]
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: apk-${{ github.run_id }}
   cancel-in-progress: false
@@ -34,10 +34,3 @@ jobs:
         with:
           name: entangled-grail-${{ github.run_number }}
           path: entangled-grail-${{ github.run_number }}.apk
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: apk-${{ github.run_number }}
-          target_commitish: ${{ github.sha }}
-          name: Entangled APK ${{ github.run_number }} (site ${{ env.SITE_SHA }})
-          files: entangled-grail-${{ github.run_number }}.apk
-          make_latest: true
