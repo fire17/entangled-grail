@@ -4,6 +4,8 @@
 //   · one bubble per running child, stable mapping child → bubble id ('op' + hash(orbId|childId)), fade in on start and
 //     fade out (re-absorbed into the orb) when the child finishes or disappears;
 //   · text = a short label from label/type (≤16 characters; words that look like paths, flags or commands are dropped);
+//   · tint = the child's model family (claude violet · gpt teal · astra amber · other rose · unknown muted blue, as the
+//     orbs), effort = how bright that tint glows; all null-safe;
 //   · bubbles are always fully formed (vis 1, so they sit centred on their own orbit and full size); ctx.pct sets the
 //     size (minimum radius large enough for the label to read on a phone); the mouse pointer over a bubble grows it 10%
 //     (src/orbSelect.js);
@@ -40,6 +42,17 @@ export function shortLabel(label, type) {
 	if (s.length > MAX_CHARS) s = s.slice(0, MAX_CHARS - 1).trimEnd() + '…';
 	return s;
 }
+// tint by model family, the same hues as the orbs (src/opsLive.js FAMILY_BASE): claude violet, gpt teal, astra amber,
+// other rose, unknown a muted blue. Effort sets the glow: the tint's lightness (low dim … max bright); unknown = medium.
+const FAMILY_HUE = { claude: 268, gpt: 176, astra: 36, other: 332, unknown: 210 };
+const EFFORT_L = { low: .5, medium: .58, high: .66, xhigh: .72, max: .78, ultracode: .78 };
+function hsl(h, s, l) { const f = n => { const k = (n + h / 30) % 12, a = s * Math.min(l, 1 - l); return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); };
+	return '#' + [f(0), f(8), f(4)].map(v => v.toString(16).padStart(2, '0')).join(''); }
+export function tintOf(family, effort) {
+	const fam = Object.prototype.hasOwnProperty.call(FAMILY_HUE, family) ? family : 'unknown';
+	const l = EFFORT_L[String(effort || '').toLowerCase()] ?? .6;
+	return hsl(FAMILY_HUE[fam], fam === 'unknown' ? .32 : .72, l);
+}
 const pctOf = c => { const p = Number(c && c.ctx && c.ctx.pct); return Number.isFinite(p) ? Math.max(0, Math.min(100, p <= 1 && p > 0 ? p * 100 : p)) : 0; };
 
 export function installOpsBubbles(LHG) {
@@ -70,7 +83,7 @@ export function installOpsBubbles(LHG) {
 				const state = String(c && c.state || '');
 				if (!c || c.id == null || DONE.test(state) || (state && !RUN.test(state))) continue;   // running children only
 				const id = 'op' + hash(orbId + '|' + c.id);
-				want.push({ id, orbId, label: shortLabel(c.label, c.type), pct: pctOf(c) });
+				want.push({ id, orbId, label: shortLabel(c.label, c.type), pct: pctOf(c), tint: tintOf(c.family, c.effort) });
 			}
 		}
 		// slots: everything the visitor's own (live) bubbles do not hold. Bubbles fading out still hold a slot for a moment;
@@ -96,6 +109,7 @@ export function installOpsBubbles(LHG) {
 				continue;
 			}
 			if (m.label !== w.label) { sset(`bubbles.${w.id}.text`, w.label); m.label = w.label; }
+			if (m.tint !== w.tint) { sset(`bubbles.${w.id}.palette`, w.tint); m.tint = w.tint; }
 			if (Math.abs(m.radius - radius) >= .5) { setRadius(w.id, radius); m.pct = w.pct; m.radius = radius; }
 			m.orbId = w.orbId;
 		}
@@ -106,9 +120,9 @@ export function installOpsBubbles(LHG) {
 	function tryAdd(w, angle, radius) {
 		const pos = homeOf(w.orbId, angle, radius); if (!pos) return false;
 		// vis stays at its default 1: a bubble below 1 is drawn part-way between its spawn point and its centre (and smaller)
-		const r = sset('bubbles.add', { id: w.id, pos, radius, text: w.label, drift: 0 });
+		const r = sset('bubbles.add', { id: w.id, pos, radius, text: w.label, drift: 0, palette: w.tint });
 		if (!r || r.ok === false) return false;
-		mine.set(w.id, { orbId: w.orbId, label: w.label, pct: w.pct, angle, radius });
+		mine.set(w.id, { orbId: w.orbId, label: w.label, pct: w.pct, angle, radius, tint: w.tint });
 		return true;
 	}
 	// radius writes respect the hover grow (src/orbSelect.js keeps the base and adds 10% while the pointer is over it)

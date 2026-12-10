@@ -13,7 +13,7 @@ export function installOrbsPanel(LHG) {
 	det.innerHTML = `<summary>Orbs (N on one canvas)</summary>
 	 <div class="bar"><button id="lhg-oadd">＋ add orb</button><button id="lhg-olink">link all (ring)</button><button id="lhg-ounlink">unlink all</button></div>
 	 <div id="lhg-olist"></div><div class="hint" style="margin-top:4px">Links</div><div id="lhg-olinks" class="bar"></div>
-	 <div class="hint">drag an orb on the canvas to move it</div>`;
+	 <div class="hint">drag an orb on the canvas to move it (tap to select, shift / long-press for more)</div>`;
 	const first = host.querySelector('details');
 	host.insertBefore(det, first ? first.nextSibling : null);
 	const listEl = det.querySelector('#lhg-olist'), linksEl = det.querySelector('#lhg-olinks');
@@ -111,17 +111,9 @@ export function installOrbsPanel(LHG) {
 	};
 	det.querySelector('#lhg-ounlink').onclick = () => { set('links', [], 0); sig = ''; };
 
-	// drag on the canvas: grab the nearest orb within its radius
-	let drag = null;
-	const canvas = () => document.querySelector('canvas');
-	addEventListener('pointerdown', e => {
-		if (e.target !== canvas()) return;
-		let best = null, bd = 1e9;
-		for (const o of orbs()) { const d = Math.hypot(e.clientX - o.x, e.clientY - o.y); if (d < bd) { bd = d; best = o; } }
-		if (best && bd < Math.max(80, best.size * .3)) { drag = { id: best.id, dx: best.x - e.clientX, dy: best.y - e.clientY }; e.stopImmediatePropagation(); }
-	}, true);
-	addEventListener('pointermove', e => { if (drag) set(`orbs.${drag.id}.pos`, [e.clientX + drag.dx, e.clientY + drag.dy], 0); }, true);
-	addEventListener('pointerup', () => { drag = null; }, true);
+	// dragging orbs on the canvas is src/orbSelect.js's (view.js claim: bubble → orb → camera, view-aware); this panel used to
+	// run its own canvas drag, which also let the camera orbit (it blocked pointer events, not mousedown) and missed in a
+	// rotated view, so it is gone. The list controls above are unchanged.
 
 	render();
 	setInterval(() => { render(); refreshValues(); }, 250);

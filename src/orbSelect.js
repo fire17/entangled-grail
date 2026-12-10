@@ -10,7 +10,6 @@
 // bubble drag (wrapped, so a tap also selects the bubble), a press near an orb is handled here, anything else goes to the
 // camera. Orb grab rule as in multi/orbsPanel.js (nearest orb within max(80, size·0.3) px), bubble grab rule as in
 // space/space.js (within 1.15 × its radius), both measured on screen so they hold while the view is rotated or zoomed.
-// While the dev panel's Orbs section is open, orbs keep that panel's own drag (no double moves); bubbles are unaffected.
 // The selection shows as thin rings (DOM overlay, never the canvas), placed by one animation-frame loop that runs only
 // while something is selected (bubbles drift, so their rings follow).
 // Public: LHG.select = {
@@ -53,7 +52,6 @@ export function installOrbSelect(LHG) {
 	const orbIds = () => [...sel].filter(k => k.startsWith('orb:')).map(k => Number(k.slice(4)));
 	const bubbleIds = () => [...sel].filter(k => k.startsWith('bubble:')).map(k => k.slice(7));
 	const emit = () => { const ids = orbIds(), keys = [...sel]; for (const cb of subs) { try { cb(ids, keys); } catch (e) { console.warn('LHG.select listener', e); } } draw(); };
-	const devPanelOpen = () => { const o = document.getElementById('lhg-orbs'), p = document.getElementById('lhg-panel'); return !!(o && p && !p.classList.contains('hidden')); };
 
 	// world (CSS px, before the view) → screen; s = the view's scale at that point
 	const toScreen = o => { const v = view(); if (v && v.project && v.isIdentity && !v.isIdentity()) { const q = v.project({ x: o.x, y: o.y }); return { x: q.x, y: q.y, s: q.s }; } return { x: o.x, y: o.y, s: 1 }; };
@@ -160,8 +158,7 @@ export function installOrbSelect(LHG) {
 			const bid = bubbleAt(x, y), bh = sp.claim(x, y, kind);
 			if (bh) { claimed = true; return wrap(bid !== null ? BK(bid) : null, kind, bh); }
 		}
-		if (devPanelOpen()) return null;
-		const o = hit(x, y); if (!o) return null;
+		const o = hit(x, y); if (!o) return null;   // always through here, dev panel open or not (bubble → orb → camera)
 		claimed = true;
 		return wrap(OK(o.id), kind, null);
 	}
