@@ -6,7 +6,10 @@
 // children:[{label, type, status}]}]}: down/paused agents already excluded, no paths or tool lines in it.
 // Each ACTIVE genie becomes an orb: status busy or idle, or any child running. Up to 8 orbs (the engine limit), ranked
 // busy first, then running children, then recency; every other agent counts in one quiet "+N dormant" chip.
-// Per orb: orbs.K.speed from activity recency (busy 1.5–2, idle 0.4), orbs.K.size from the children count,
+// Per orb LOOK from the agent's state: palette hue = model family (claude / gpt / astra / other, + a slight per-id offset),
+// saturation/lightness from busy vs idle and recency, `effort` (when present) → particle energy (speed ×, shell motion,
+// core size). The background gradient stays shared. Motion: orbs.K.speed from activity recency (busy 1.5–2, idle 0.4) × energy;
+// orbs.K.size from the children count,
 // orbs.K.vis from the agent's context %, and a label with the genie id. The orb↔agent mapping is stable
 // (an orb keeps its agent while that agent stays shown); orbs arrive and leave with the engine's fades.
 // On a failed fetch a quiet "ops offline" chip shows and the orbs stay as they are.
@@ -39,10 +42,12 @@ function start() {
 		const d = Date.parse(v); return Number.isFinite(d) ? d : 0;
 	};
 	const isRunning = c => /^(running|busy|active|working)$/i.test(String(c.state ?? ''));
+	const strOrNull = (v, n) => (typeof v === 'string' && v ? v.toLowerCase().slice(0, n) : null);   // null / non-string = unknown
 	function normChild(c, k) {
 		if (!c || typeof c !== 'object') return null;
 		const label = c.label !== undefined && c.label !== null ? String(c.label) : '';
-		return { id: label + '#' + k, label, type: c.type !== undefined ? String(c.type) : undefined, state: String(c.status ?? ''), ctx: { pct: null } };
+		return { id: label + '#' + k, label, type: c.type !== undefined ? String(c.type) : undefined, state: String(c.status ?? ''), ctx: { pct: null },
+			model: strOrNull(c.model, 64), effort: strOrNull(c.effort, 16) };
 	}
 	function normAgent(a) {
 		if (!a || a.id === undefined) return null;
@@ -52,6 +57,8 @@ function start() {
 		const pct = Number(a.ctx_pct), ctxPct = a.ctx_pct !== null && a.ctx_pct !== undefined && Number.isFinite(pct) ? pct : null;
 		return {
 			id: String(a.id), status, lastActivity: toMs(a.last_activity), ctxPct,
+			// read only when the collector adds them (defensive: any non-string is ignored)
+			model: strOrNull(a.model, 64), effort: strOrNull(a.effort, 16),
 			children, childrenRunning: running, childCount: children.length,
 			active: status === 'busy' || status === 'idle' || running > 0,
 		};
@@ -91,12 +98,38 @@ function start() {
 		const W = innerWidth, H = innerHeight, a = k * 2.39996 - Math.PI / 2, r = Math.min(W, H) * .33;
 		return [W / 2 + Math.cos(a) * r * Math.min(1.6, W / H), H / 2 + Math.sin(a) * r];
 	}
+	// ---- per-orb LOOK from the agent's state (not one shared preset) ----
+	// hue family from the model family (claude · gpt · astra · other / unknown), each a distinct hue range; within a
+	// family every agent gets a slight stable offset from its id (±14°) so orbs of one family stay distinguishable;
+	// status + recency: busy = saturated and lit, idle = cooled and dimmer, stale = greyer; effort: particle energy.
+	const FAMILY = [['claude', 268, m => /claude|opus|sonnet|haiku|fable/.test(m)], ['gpt', 176, m => /^(gpt|o\d|codex|openai)/.test(m)],
+		['astra', 36, m => /astra/.test(m)]];
+	const familyOf = m => { if (!m) return 'unknown'; for (const [f, , t] of FAMILY) if (t(m)) return f; return 'other'; };
+	const FAMILY_BASE = { claude: 268, gpt: 176, astra: 36, other: 332, unknown: 210 };
+	const EFFORT = { low: 0, medium: 1, high: 2, xhigh: 3, max: 4, ultracode: 4 };
+	const hashHue = id => { let h = 2166136261; for (const ch of id) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return ((h >>> 0) % 360); };
+	const hueOf = a => FAMILY_BASE[familyOf(a.model)] + (hashHue(a.id) / 360 - .5) * 28;
+	function hsl(h, s, l) {   // → #rrggbb
+		h = ((h % 360) + 360) % 360; s = Math.max(0, Math.min(1, s)); l = Math.max(0, Math.min(1, l));
+		const k = n => (n + h / 30) % 12, f = n => l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
+		return '#' + [f(0), f(8), f(4)].map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+	}
+	function look(a) {
+		const age = a.lastActivity ? (Date.now() - a.lastActivity) / 1000 : 1e9, fresh = Math.max(0, Math.min(1, 1 - age / 300));
+		const busy = a.status === 'busy', h = hueOf(a);
+		const sat = (busy ? .78 : .42) * (.55 + .45 * fresh) * (a.model ? 1 : .7), warm = busy ? -10 : 10;   // busy leans warmer, idle cooler; unknown model is muted
+		const palette = [hsl(h + warm, sat * .5, .07), hsl(h + warm, sat, busy ? .58 : .46), hsl(h + warm + 28, sat * .8, busy ? .86 : .74)];
+		const e = a.effort && a.effort in EFFORT ? EFFORT[a.effort] : null;   // null until /orbs carries effort
+		return { palette, energy: e === null ? 1 : .8 + e * .15, shellMotion: e === null ? null : e >= 3 ? 2 : e >= 1 ? 1 : 0, coreScale: e === null ? null : .3 + e * .08 };
+	}
+	const lookSig = new Map();   // orb id → last applied look (palette/motion are set only when they change)
 	function targets(a) {
 		const now = Date.now(), age = a.lastActivity ? (now - a.lastActivity) / 1000 : 1e9;
-		const speed = a.status === 'busy' ? 1.5 + .5 * Math.max(0, Math.min(1, 1 - age / 60)) : a.status === 'idle' ? .4 : 1;
+		const L = look(a);
+		const speed = Math.min(3, (a.status === 'busy' ? 1.5 + .5 * Math.max(0, Math.min(1, 1 - age / 60)) : a.status === 'idle' ? .4 : 1) * L.energy);
 		const H = innerHeight, size = Math.round(Math.min(H * .95, H * (.42 + .07 * Math.min(a.childCount, 6))));
 		const vis = a.ctxPct === null ? .75 : .45 + .55 * Math.max(0, Math.min(1, a.ctxPct / 100));
-		return { speed: +speed.toFixed(3), size, vis: +vis.toFixed(3) };
+		return { speed: +speed.toFixed(3), size, vis: +vis.toFixed(3), look: L };
 	}
 	let started = false;
 	function apply() {
@@ -108,7 +141,7 @@ function start() {
 		const shown = agents.filter(a => a.active).slice(0, MAX), want = new Set(shown.map(a => a.id));
 		// agents that left: fade their orb out (orb 0 stays, dimmed, for the next agent)
 		for (const [aid, oid] of [...orbOfAgent]) if (!want.has(aid)) {
-			orbOfAgent.delete(aid);
+			orbOfAgent.delete(aid); lookSig.delete(oid);
 			if (oid === 0) { set('orbs.0.vis', .25, { duration: 60 }); set('orbs.0.speed', 1, { duration: 60 }); } else set('orbs.remove', oid);
 		}
 		const live = new Set(liveOrbs().map(o => o.id));
@@ -121,7 +154,7 @@ function start() {
 				if (!used.has(0) && live.has(0)) oid = 0;
 				else {
 					const [x, y] = slotPos(used.size + k);
-					const r = set('orbs.add', { x, y, size: t.size, vis: t.vis });
+					const r = set('orbs.add', { x, y, size: t.size, vis: t.vis, palette: t.look.palette });
 					if (!r || r.ok === false || typeof r.value !== 'number') return;   // all 8 slots still fading out: next poll
 					oid = r.value;
 				}
@@ -130,6 +163,14 @@ function start() {
 			set(`orbs.${oid}.speed`, t.speed, { duration: 45 });
 			set(`orbs.${oid}.size`, t.size, { duration: 60 });
 			set(`orbs.${oid}.vis`, t.vis, { duration: 60 });
+			// look: palette glides (OKLab-free per-channel tween in multi.js) only when the state combination changes
+			const L = t.look, sig = L.palette.join() + '|' + L.shellMotion + '|' + L.coreScale;
+			if (lookSig.get(oid) !== sig) {
+				lookSig.set(oid, sig);
+				set(`orbs.${oid}.palette`, L.palette, { duration: 90 });
+				if (L.shellMotion !== null) set(`orbs.${oid}.shellMotion`, L.shellMotion);
+				if (L.coreScale !== null) set(`orbs.${oid}.coreScale`, +L.coreScale.toFixed(3), { duration: 60 });
+			}
 		});
 		renderChips();
 	}
@@ -186,7 +227,8 @@ border:1px solid var(--lhg-hairline);border-radius:999px;padding:5px 9px}
 	// ---------------- public ----------------
 	const api = {
 		agents: () => agents.map(a => ({ orbId: orbOfAgent.has(a.id) ? orbOfAgent.get(a.id) : null, id: a.id, status: a.status, ctx_pct: a.ctxPct,
-			active: a.active, children: a.children.map(c => ({ ...c, ctx: { pct: null } })) })),
+			model: a.model, effort: a.effort, family: familyOf(a.model),
+			active: a.active, children: a.children.map(c => ({ ...c, ctx: { pct: null }, family: familyOf(c.model) })) })),
 		on(cb) { subs.add(cb); return () => subs.delete(cb); },
 		orbOf: id => (orbOfAgent.has(String(id)) ? orbOfAgent.get(String(id)) : null),
 		get offline() { return offline; }, source: BASE,

@@ -166,6 +166,31 @@ export function installOrbSelect(LHG) {
 		return wrap(OK(o.id), kind, null);
 	}
 
+	// ---- hover (mouse only): the bubble under the pointer grows 10% with a short ease, and goes back when the pointer
+	// leaves it. Hit-tests are coalesced to one per animation frame; nothing runs on touch.
+	const HOVER = 1.1, HOVER_FRAMES = 9;
+	let hov = null, hovBase = 0, hovRaf = 0, hovX = 0, hovY = 0;
+	const radiusOfBubble = id => { const b = blist().find(q => q.id === id); return b ? Number(b.radius) : 0; };
+	const sp = (p, v, o) => { const s = space(); if (s && s.set) { try { s.set(p, v, o); } catch (e) {} } };   // the bubbles module: not the URL
+	function unhover() { if (hov === null) return; const id = hov; hov = null; if (blist().some(b => b.id === id)) sp(`bubbles.${id}.radius`, hovBase, { duration: HOVER_FRAMES, easing: 'inOutSine' }); }
+	function hoverAt() {
+		hovRaf = 0;
+		const id = bubbleAt(hovX, hovY);
+		if (id === hov) return;
+		unhover();
+		if (id === null) return;
+		hovBase = radiusOfBubble(id); if (!(hovBase > 0)) return;
+		hov = id; sp(`bubbles.${id}.radius`, hovBase * HOVER, { duration: HOVER_FRAMES, easing: 'inOutSine' });
+	}
+	addEventListener('pointermove', e => {
+		if (e.pointerType !== 'mouse') return;
+		if (e.target !== canvasOf() || e.buttons) { if (hov !== null && !e.buttons) unhover(); return; }   // over the UI, or mid-drag
+		hovX = e.clientX; hovY = e.clientY; if (!hovRaf) hovRaf = requestAnimationFrame(hoverAt);
+	}, { passive: true });
+	document.addEventListener('mouseleave', unhover);
+	// another layer (src/opsBubbles.js) changing a hovered bubble's size: keep the base, return whether it is hovered
+	const rebase = (id, base) => { if (id !== hov) return false; hovBase = base; return true; };
+
 	const api = {
 		ids: () => orbIds(),
 		keys: () => [...sel],
@@ -174,7 +199,7 @@ export function installOrbSelect(LHG) {
 		set(items) { sel.clear(); for (const it of items || []) { const k = parseKey(it); if (k && exists(k)) sel.add(k); } emit(); },
 		clear() { if (sel.size) { sel.clear(); emit(); } },
 	};
-	window.__LHG_ORBSEL = { claim, bubbleAt, screenOf };
+	window.__LHG_ORBSEL = { claim, bubbleAt, screenOf, rebase };
 	LHG.select = api;
 	return api;
 }

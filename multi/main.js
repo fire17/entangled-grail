@@ -27,6 +27,7 @@ import { installOpsBubbles } from '../src/opsBubbles.js';
 import { installUrlState } from '../src/urlstate.js';
 import { installDilation } from '../src/dilation.js';
 import { installStudio } from '../src/studio.js';
+import { installMinimap } from '../src/minimap.js';
 import { createGovernor } from '../src/governor.js';
 import { createMulti, MULTI } from './multi.js';
 const THREE = window.THREE;
@@ -219,6 +220,7 @@ function boot() { // Bt
 		try { installUrlState(window.LHG); } catch (err) { if (window.__LHG_ERR) window.__LHG_ERR.part('url', err); } // shareable URL: settings changed via LHG.set go into the address bar (no-op on a plain load)
 		try { installDilation(window.LHG); } catch (err) { if (window.__LHG_ERR) window.__LHG_ERR.part('dilation', err); } // Time Dilation slider (DOM only; at 1x nothing is set)
 		try { if (multi) installOrbSelect(window.LHG); } catch (err) { if (window.__LHG_ERR) window.__LHG_ERR.part('orbSelect', err); } // select (tap / shift / long-press) + drag orbs; LHG.select
+		try { if (multi) installMinimap(window.LHG); } catch (err) { if (window.__LHG_ERR) window.__LHG_ERR.part('minimap', err); } // whiteboard-style map: where every orb and bubble is, tap to look, Fit all (DOM only)
 		try { if (multi) installBubbleEdit(window.LHG); } catch (err) { if (window.__LHG_ERR) window.__LHG_ERR.part('bubbleEdit', err); } // edit a bubble's text in place (double-tap, or 'Edit text' on a selected bubble)
 		try { if (multi) installOpsBubbles(window.LHG); } catch (err) { if (window.__LHG_ERR) window.__LHG_ERR.part('opsBubbles', err); } // one bubble per running child agent around its genie orb (no-op without LHG.ops)
 		try { installStudio(window.LHG, { panel: () => import('./panel.js').then(m => m.installPanel(window.LHG, { visible: true })).then(() => import('./orbsPanel.js')).then(m => m.installOrbsPanel(window.LHG)) }); } catch (err) { if (window.__LHG_ERR) window.__LHG_ERR.part('studio', err); } // Studio: mood chips under the orb (DOM only; nothing applied until a chip is pressed)

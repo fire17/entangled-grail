@@ -4,10 +4,13 @@
 //   · one bubble per running child, stable mapping child → bubble id ('op' + hash(orbId|childId)), fade in on start and
 //     fade out (re-absorbed into the orb) when the child finishes or disappears;
 //   · text = a short label from label/type (≤16 characters; words that look like paths, flags or commands are dropped);
-//   · size and brightness follow ctx.pct;
-//   · bubble slots are shared (B_SLOTS = 12 in space/space.js, minus the bubbles the visitor made): when there are more
-//     running children than free slots the highest ctx get bubbles (a small hysteresis keeps them from swapping), and each
-//     orb shows "+N" for its children without one.
+//   · bubbles are always fully formed (vis 1, so they sit centred on their own orbit and full size); ctx.pct sets the
+//     size (minimum radius large enough for the label to read on a phone); the mouse pointer over a bubble grows it 10%
+//     (src/orbSelect.js);
+//   · bubble slots are shared (B_SLOTS = 12 in space/space.js, minus the bubbles the visitor made): real bubbles until
+//     every slot is used; only the TRUE overflow (more running children than slots) shows as "+N" by the orb (the
+//     highest ctx get bubbles, a small hysteresis keeps them from swapping). A slot still held by a bubble that is
+//     fading out is not overflow: that child is retried a few frames later, with no badge.
 // Writes go to the bubbles module directly (window.__LHG_SPACE.set), not LHG.set: this is live data, so it stays out of the
 // shareable URL. Positions are refreshed ~10×/s while agent bubbles exist; the bubbles' own spring smooths the motion.
 // The "+N" badges are a DOM overlay (never the canvas). No timers: one animation-frame loop runs only while there is
@@ -16,7 +19,8 @@
 import { B_SLOTS } from '../space/space.js';
 
 const DONE = /^(done|finished|complete|completed|exited|exit|failed|error|errored|stopped|cancelled|canceled|killed|idle-done)$/i;
-const MAX_CHARS = 16, ORBIT_W = .06, REFRESH_EVERY = 6, KEEP_BONUS = 8;
+const RUN = /^(running|busy|active|working)$/i;   // the same rule as src/opsLive.js; a child with no state counts as running
+const MAX_CHARS = 16, ORBIT_W = .06, REFRESH_EVERY = 6, KEEP_BONUS = 8, R_MIN = 58, R_GROW = 26;
 
 const CSS = `
 #lhg-opsb{position:fixed;inset:0;z-index:6;pointer-events:none;overflow:hidden}
@@ -50,7 +54,8 @@ export function installOpsBubbles(LHG) {
 	const toScreen = p => { const v = view(); if (v && v.project && v.isIdentity && !v.isIdentity()) { const q = v.project(p); return { x: q.x, y: q.y, s: q.s }; } return { x: p.x, y: p.y, s: 1 }; };
 
 	const mine = new Map();   // bubbleId → { key, orbId, label, pct, angle }
-	const extra = new Map();  // orbId → number of running children without a bubble
+	const extra = new Map();  // orbId → number of running children without a bubble (true overflow)
+	const pending = new Map(); // bubbleId → {w, angle, radius}: a slot was still fading out; retried a few frames later
 	let unsub = null, raf = 0, frames = 0, t0 = performance.now();
 
 	// ---- reconcile the agents list with the bubbles
@@ -62,13 +67,15 @@ export function installOpsBubbles(LHG) {
 		for (const a of agents) {
 			const orbId = Number(a && a.orbId); if (!orbIds.has(orbId)) continue;
 			for (const c of (a.children || [])) {
-				if (!c || c.id == null || DONE.test(String(c.state || ''))) continue;
+				const state = String(c && c.state || '');
+				if (!c || c.id == null || DONE.test(state) || (state && !RUN.test(state))) continue;   // running children only
 				const id = 'op' + hash(orbId + '|' + c.id);
 				want.push({ id, orbId, label: shortLabel(c.label, c.type), pct: pctOf(c) });
 			}
 		}
-		// slots: everything the visitor's own bubbles do not hold
-		const others = blist().filter(b => !mine.has(b.id)).length;
+		// slots: everything the visitor's own (live) bubbles do not hold. Bubbles fading out still hold a slot for a moment;
+		// that is not overflow (retried below without a badge).
+		const others = blist().filter(b => !mine.has(b.id) && !String(b.id).startsWith('op')).length;
 		const free = Math.max(0, B_SLOTS - others);
 		want.sort((p, q) => (q.pct + (mine.has(q.id) ? KEEP_BONUS : 0)) - (p.pct + (mine.has(p.id) ? KEEP_BONUS : 0)));
 		const keep = want.slice(0, free), rest = want.slice(free);
@@ -78,30 +85,46 @@ export function installOpsBubbles(LHG) {
 		// per orb: new angles spread evenly among that orb's bubbles
 		const perOrb = new Map(); for (const w of keep) perOrb.set(w.orbId, (perOrb.get(w.orbId) || 0) + 1);
 		const seen = new Map();
+		pending.clear();
 		for (const w of keep) {
 			const n = perOrb.get(w.orbId), k = seen.get(w.orbId) || 0; seen.set(w.orbId, k + 1);
-			const radius = 26 + 30 * (w.pct / 100), vis = .6 + .4 * (w.pct / 100);
+			const radius = R_MIN + R_GROW * (w.pct / 100);
 			const m = mine.get(w.id);
 			if (!m) {
 				const angle = (2 * Math.PI * k) / n + (parseInt(w.id.slice(2, 6), 36) % 100) / 100;
-				const r = sset('bubbles.add', { id: w.id, pos: homeOf(w.orbId, angle, radius), radius, text: w.label, drift: 0 });
-				if (r && r.ok !== false) { mine.set(w.id, { orbId: w.orbId, label: w.label, pct: w.pct, angle, radius }); sset(`bubbles.${w.id}.vis`, vis); }
-				else rest.unshift(w);   // no slot after all (a visitor bubble took it): count it as extra
+				if (!tryAdd(w, angle, radius)) pending.set(w.id, { w, angle, radius });   // slot still fading out: retry, no badge
 				continue;
 			}
 			if (m.label !== w.label) { sset(`bubbles.${w.id}.text`, w.label); m.label = w.label; }
-			if (Math.abs(m.pct - w.pct) >= 1) { sset(`bubbles.${w.id}.radius`, radius, { duration: 30 }); sset(`bubbles.${w.id}.vis`, vis); m.pct = w.pct; m.radius = radius; }
+			if (Math.abs(m.radius - radius) >= .5) { setRadius(w.id, radius); m.pct = w.pct; m.radius = radius; }
 			m.orbId = w.orbId;
 		}
-		extra.clear(); for (const w of rest) extra.set(w.orbId, (extra.get(w.orbId) || 0) + 1);
+		extra.clear(); for (const w of rest) extra.set(w.orbId, (extra.get(w.orbId) || 0) + 1);   // true overflow only
 		kick();
 	}
 
-	// ---- orbit: home positions around the parent orb, refreshed ~10×/s while there is something to show
+	function tryAdd(w, angle, radius) {
+		const pos = homeOf(w.orbId, angle, radius); if (!pos) return false;
+		// vis stays at its default 1: a bubble below 1 is drawn part-way between its spawn point and its centre (and smaller)
+		const r = sset('bubbles.add', { id: w.id, pos, radius, text: w.label, drift: 0 });
+		if (!r || r.ok === false) return false;
+		mine.set(w.id, { orbId: w.orbId, label: w.label, pct: w.pct, angle, radius });
+		return true;
+	}
+	// radius writes respect the hover grow (src/orbSelect.js keeps the base and adds 10% while the pointer is over it)
+	function setRadius(id, radius) {
+		const S = window.__LHG_ORBSEL, hov = !!(S && S.rebase && S.rebase(id, radius));
+		sset(`bubbles.${id}.radius`, hov ? radius * 1.1 : radius, { duration: 30 });
+	}
+
+	// ---- orbit: home positions around the parent orb, refreshed ~10×/s while there is something to show.
+	// Same space as the bubbles and the orbs (world CSS px; the view and the device pixel ratio are applied by both
+	// renderers alike). A tilted circle of constant 3D distance D from the orb centre (z = 0): on screen an ellipse
+	// around the orb, and always outside the bubbles' push-away radius around orbs (1.25·r + bubble radius).
 	function homeOf(orbId, angle, br) {
 		const o = orbs().find(q => q.id === orbId); if (!o) return null;
-		const D = radiusOf(o) * 1.35 + br;
-		return { x: o.x + Math.cos(angle) * D, y: o.y + Math.sin(angle) * D * .62, z: Math.sin(angle) * D * .45 };
+		const D = radiusOf(o) * 1.4 + br + 16;
+		return { x: o.x + Math.cos(angle) * D, y: o.y + Math.sin(angle) * D * .6, z: Math.sin(angle) * D * .8 };
 	}
 	const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
 	const layer = document.createElement('div'); layer.id = 'lhg-opsb'; layer.setAttribute('aria-hidden', 'true'); document.body.appendChild(layer);
@@ -110,6 +133,7 @@ export function installOpsBubbles(LHG) {
 		raf = 0;
 		const now = performance.now(), dt = (now - t0) / 1000; t0 = now;
 		if ((frames++ % REFRESH_EVERY) === 0) {
+			for (const [id, p] of pending) if (tryAdd(p.w, p.angle, p.radius)) pending.delete(id);
 			const alive = new Set(blist().map(b => b.id));
 			for (const [id, m] of mine) {
 				if (!alive.has(id)) { mine.delete(id); continue; }   // removed elsewhere (e.g. bubbles.clear)
@@ -128,9 +152,9 @@ export function installOpsBubbles(LHG) {
 			const r = radiusOf(o), p = toScreen({ x: o.x + r * .75, y: o.y - r * .75, z: 0 });
 			el.style.transform = `translate3d(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px,0) translate(-50%,-50%)`;
 		}
-		if (mine.size || badges.size) raf = requestAnimationFrame(frame);
+		if (mine.size || badges.size || pending.size) raf = requestAnimationFrame(frame);
 	}
-	function kick() { if (!raf && (mine.size || extra.size)) { t0 = performance.now(); raf = requestAnimationFrame(frame); } }
+	function kick() { if (!raf && (mine.size || extra.size || pending.size)) { t0 = performance.now(); raf = requestAnimationFrame(frame); } }
 
 	// ---- attach to LHG.ops (now, on window load, or when the ops module announces itself)
 	function attach() {
