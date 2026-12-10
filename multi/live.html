@@ -10,7 +10,7 @@
 			if (!p.get('iter') && !p.get('fxiteration')) p.set('iter', '250');
 			if (!p.get('chain') && !p.get('fxchain')) p.set('chain', 'ETHEREUM');
 			if (!p.get('noshuffle')) p.set('noshuffle', '1');
-			if (!p.get('orbs')) p.set('orbs', 'three');
+			if (!p.get('orbs')) p.set('orbs', p.get('ops') ? 'one' : 'three'); // ?ops= : the agents bring their own orbs
 			p.set('panel', '1');
 			location.replace('index.html?' + p.toString());
 		</script>

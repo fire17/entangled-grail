@@ -1,0 +1,146 @@
+// Agent bubbles (multi page): every running child agent of a genie orb shows as a small bubble orbiting that orb.
+// Source: LHG.ops = { agents() → [{ orbId, children: [{ id, label, type, state, ctx: { pct } }] }], on(cb) } (src/opsLive.js).
+// Absent LHG.ops → nothing happens (checked at install, on window 'load', and on a 'lhg:ops' event the ops module may fire).
+//   · one bubble per running child, stable mapping child → bubble id ('op' + hash(orbId|childId)), fade in on start and
+//     fade out (re-absorbed into the orb) when the child finishes or disappears;
+//   · text = a short label from label/type (≤16 characters; words that look like paths, flags or commands are dropped);
+//   · size and brightness follow ctx.pct;
+//   · bubble slots are shared (B_SLOTS = 12 in space/space.js, minus the bubbles the visitor made): when there are more
+//     running children than free slots the highest ctx get bubbles (a small hysteresis keeps them from swapping), and each
+//     orb shows "+N" for its children without one.
+// Writes go to the bubbles module directly (window.__LHG_SPACE.set), not LHG.set: this is live data, so it stays out of the
+// shareable URL. Positions are refreshed ~10×/s while agent bubbles exist; the bubbles' own spring smooths the motion.
+// The "+N" badges are a DOM overlay (never the canvas). No timers: one animation-frame loop runs only while there is
+// something to show. Selection and text editing (src/orbSelect.js, src/bubbleEdit.js) treat these like any bubble.
+// © Bjørn Staal, "Entangled" (fxhash VERTEX 2024) — this file is part of a study derived from it, see NOTICE.md
+import { B_SLOTS } from '../space/space.js';
+
+const DONE = /^(done|finished|complete|completed|exited|exit|failed|error|errored|stopped|cancelled|canceled|killed|idle-done)$/i;
+const MAX_CHARS = 16, ORBIT_W = .06, REFRESH_EVERY = 6, KEEP_BONUS = 8;
+
+const CSS = `
+#lhg-opsb{position:fixed;inset:0;z-index:6;pointer-events:none;overflow:hidden}
+#lhg-opsb b{position:absolute;left:0;top:0;padding:3px 8px;border-radius:999px;font:600 12px/1.2 var(--lhg-font,system-ui,-apple-system,sans-serif);
+ color:var(--lhg-fg,#ece8de);background:var(--lhg-material,rgba(30,30,34,.56));border:.5px solid var(--lhg-hairline,rgba(255,255,255,.14));
+ -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);font-variant-numeric:tabular-nums;white-space:nowrap;
+ opacity:0;transition:opacity var(--lhg-dur,220ms) var(--lhg-ease,ease)}
+#lhg-opsb b.on{opacity:1}
+@media (prefers-reduced-motion:reduce){#lhg-opsb b{transition:none}}
+`;
+
+function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
+// a short, safe label: no path-like, flag-like or command-like words; ≤16 characters
+export function shortLabel(label, type) {
+	const clean = v => String(v ?? '').split(/\s+/).filter(w => w && !/[\/\\$`|<>;&=]/.test(w) && !/^[-~.]/.test(w) && !/\.(js|ts|py|sh|md|json|mjs|html?)$/i.test(w)).join(' ').trim();
+	let s = clean(label) || clean(type) || 'agent';
+	if (s.length > MAX_CHARS) s = s.slice(0, MAX_CHARS - 1).trimEnd() + '…';
+	return s;
+}
+const pctOf = c => { const p = Number(c && c.ctx && c.ctx.pct); return Number.isFinite(p) ? Math.max(0, Math.min(100, p <= 1 && p > 0 ? p * 100 : p)) : 0; };
+
+export function installOpsBubbles(LHG) {
+	if (!LHG || window.__LHG_OPSB) return null;
+	const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+	const space = () => window.__LHG_SPACE || null;
+	const sset = (p, v, o) => { const s = space(); if (!s || !s.set) return { ok: false }; try { return s.set(p, v, o || {}); } catch (e) { return { ok: false }; } };
+	const blist = () => { try { const s = space(); return (s && s.bubbles && s.bubbles.list()) || []; } catch (e) { return []; } };
+	const orbs = () => { try { return (LHG.orbs && LHG.orbs.list()) || []; } catch (e) { return []; } };
+	const radiusOf = o => { let r; try { r = Number(LHG.get(`orbs.${o.id}.radius`)); } catch (e) {} return Number.isFinite(r) && r > 0 ? r : (o.size || innerHeight) * .28; };
+	const view = () => LHG.view || window.__LHG_VIEW;
+	const toScreen = p => { const v = view(); if (v && v.project && v.isIdentity && !v.isIdentity()) { const q = v.project(p); return { x: q.x, y: q.y, s: q.s }; } return { x: p.x, y: p.y, s: 1 }; };
+
+	const mine = new Map();   // bubbleId → { key, orbId, label, pct, angle }
+	const extra = new Map();  // orbId → number of running children without a bubble
+	let unsub = null, raf = 0, frames = 0, t0 = performance.now();
+
+	// ---- reconcile the agents list with the bubbles
+	function sync() {
+		const ops = LHG.ops; if (!ops || typeof ops.agents !== 'function') return;
+		let agents; try { agents = ops.agents() || []; } catch (e) { return; }
+		const orbIds = new Set(orbs().filter(o => !o.removing).map(o => o.id));
+		const want = [];
+		for (const a of agents) {
+			const orbId = Number(a && a.orbId); if (!orbIds.has(orbId)) continue;
+			for (const c of (a.children || [])) {
+				if (!c || c.id == null || DONE.test(String(c.state || ''))) continue;
+				const id = 'op' + hash(orbId + '|' + c.id);
+				want.push({ id, orbId, label: shortLabel(c.label, c.type), pct: pctOf(c) });
+			}
+		}
+		// slots: everything the visitor's own bubbles do not hold
+		const others = blist().filter(b => !mine.has(b.id)).length;
+		const free = Math.max(0, B_SLOTS - others);
+		want.sort((p, q) => (q.pct + (mine.has(q.id) ? KEEP_BONUS : 0)) - (p.pct + (mine.has(p.id) ? KEEP_BONUS : 0)));
+		const keep = want.slice(0, free), rest = want.slice(free);
+		const keepIds = new Set(keep.map(w => w.id));
+		// leave: finished, gone, or pushed out by the slot limit (fade out, re-absorbed into the orb)
+		for (const id of [...mine.keys()]) if (!keepIds.has(id)) { sset('bubbles.remove', id); mine.delete(id); }
+		// per orb: new angles spread evenly among that orb's bubbles
+		const perOrb = new Map(); for (const w of keep) perOrb.set(w.orbId, (perOrb.get(w.orbId) || 0) + 1);
+		const seen = new Map();
+		for (const w of keep) {
+			const n = perOrb.get(w.orbId), k = seen.get(w.orbId) || 0; seen.set(w.orbId, k + 1);
+			const radius = 26 + 30 * (w.pct / 100), vis = .6 + .4 * (w.pct / 100);
+			const m = mine.get(w.id);
+			if (!m) {
+				const angle = (2 * Math.PI * k) / n + (parseInt(w.id.slice(2, 6), 36) % 100) / 100;
+				const r = sset('bubbles.add', { id: w.id, pos: homeOf(w.orbId, angle, radius), radius, text: w.label, drift: 0 });
+				if (r && r.ok !== false) { mine.set(w.id, { orbId: w.orbId, label: w.label, pct: w.pct, angle, radius }); sset(`bubbles.${w.id}.vis`, vis); }
+				else rest.unshift(w);   // no slot after all (a visitor bubble took it): count it as extra
+				continue;
+			}
+			if (m.label !== w.label) { sset(`bubbles.${w.id}.text`, w.label); m.label = w.label; }
+			if (Math.abs(m.pct - w.pct) >= 1) { sset(`bubbles.${w.id}.radius`, radius, { duration: 30 }); sset(`bubbles.${w.id}.vis`, vis); m.pct = w.pct; m.radius = radius; }
+			m.orbId = w.orbId;
+		}
+		extra.clear(); for (const w of rest) extra.set(w.orbId, (extra.get(w.orbId) || 0) + 1);
+		kick();
+	}
+
+	// ---- orbit: home positions around the parent orb, refreshed ~10×/s while there is something to show
+	function homeOf(orbId, angle, br) {
+		const o = orbs().find(q => q.id === orbId); if (!o) return null;
+		const D = radiusOf(o) * 1.35 + br;
+		return { x: o.x + Math.cos(angle) * D, y: o.y + Math.sin(angle) * D * .62, z: Math.sin(angle) * D * .45 };
+	}
+	const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+	const layer = document.createElement('div'); layer.id = 'lhg-opsb'; layer.setAttribute('aria-hidden', 'true'); document.body.appendChild(layer);
+	const badges = new Map();
+	function frame() {
+		raf = 0;
+		const now = performance.now(), dt = (now - t0) / 1000; t0 = now;
+		if ((frames++ % REFRESH_EVERY) === 0) {
+			const alive = new Set(blist().map(b => b.id));
+			for (const [id, m] of mine) {
+				if (!alive.has(id)) { mine.delete(id); continue; }   // removed elsewhere (e.g. bubbles.clear)
+				if (!reduce.matches) m.angle += ORBIT_W * dt * REFRESH_EVERY;
+				const h = homeOf(m.orbId, m.angle, m.radius); if (h) sset(`bubbles.${id}.pos`, h);
+			}
+		}
+		// "+N" badges at each orb's upper right
+		const byId = new Map(orbs().map(o => [o.id, o]));
+		for (const [orbId, el] of badges) if (!extra.has(orbId) || !byId.has(orbId)) { el.remove(); badges.delete(orbId); }
+		for (const [orbId, n] of extra) {
+			const o = byId.get(orbId); if (!o) continue;
+			let el = badges.get(orbId);
+			if (!el) { el = document.createElement('b'); layer.appendChild(el); badges.set(orbId, el); requestAnimationFrame(() => el.classList.add('on')); }
+			el.textContent = '+' + n;
+			const r = radiusOf(o), p = toScreen({ x: o.x + r * .75, y: o.y - r * .75, z: 0 });
+			el.style.transform = `translate3d(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px,0) translate(-50%,-50%)`;
+		}
+		if (mine.size || badges.size) raf = requestAnimationFrame(frame);
+	}
+	function kick() { if (!raf && (mine.size || extra.size)) { t0 = performance.now(); raf = requestAnimationFrame(frame); } }
+
+	// ---- attach to LHG.ops (now, on window load, or when the ops module announces itself)
+	function attach() {
+		if (unsub || !LHG.ops || typeof LHG.ops.on !== 'function') return;
+		try { const off = LHG.ops.on(sync); unsub = typeof off === 'function' ? off : () => {}; } catch (e) { return; }
+		sync();
+	}
+	attach();
+	if (!unsub) { addEventListener('load', attach, { once: true }); addEventListener('lhg:ops', attach); }
+
+	window.__LHG_OPSB = { sync, list: () => [...mine.entries()].map(([id, m]) => ({ id, ...m })), extra: () => Object.fromEntries(extra) };
+	return window.__LHG_OPSB;
+}
